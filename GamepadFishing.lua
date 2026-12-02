@@ -378,6 +378,58 @@ local function KeyText(k)
 	return k and GetBindingText(k) or "not set"
 end
 
+-- /gfish debug: everything useful for a bug report, in a box you can copy.
+local debugFrame
+local function ShowDebug()
+	local version, build, _, iface = GetBuildInfo()
+	local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	local lines = {
+		"Gamepad Fishing " .. tostring(meta and meta(ADDON, "Version")),
+		"Client: " .. tostring(version) .. " (" .. tostring(build) .. "), interface " .. tostring(iface),
+		"Fishing spell: " .. tostring(FISHING),
+		"Pole key: " .. tostring(DB.poleKey) .. "   Cast key: " .. tostring(DB.castKey),
+		"Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
+			.. "   In combat: " .. tostring(inCombat),
+		"Main hand: " .. tostring(GetInventoryItemLink("player", MH)),
+		"Off hand: " .. tostring(GetInventoryItemLink("player", OH)),
+		"Saved weapons: " .. tostring(CDB.mh) .. " / " .. tostring(CDB.oh),
+		"Pole in bags: " .. tostring(FindPole()) .. "   Free bag slots: " .. FreeBagSlots(),
+		"SoftTargetInteract: " .. tostring(GetCVar("SoftTargetInteract"))
+			.. "   autoLootDefault: " .. tostring(GetCVar("autoLootDefault"))
+			.. "   ActionButtonUseKeyDown: " .. tostring(GetCVar("ActionButtonUseKeyDown")),
+		"Settings to restore: " .. (CDB.saved and next(CDB.saved) and "yes" or "none"),
+		"Cast key binding now: " .. tostring(DB.castKey and GetBindingAction(DB.castKey, true)),
+	}
+	if not debugFrame then
+		local f = CreateFrame("Frame", "GamepadFishingDebug", UIParent, "BackdropTemplate")
+		f:SetSize(560, 260)
+		f:SetPoint("CENTER")
+		f:SetFrameStrata("DIALOG")
+		f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+			tile = true, tileSize = 32, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+		f:EnableMouse(true)
+		local eb = CreateFrame("EditBox", nil, f)
+		eb:SetMultiLine(true)
+		eb:SetFontObject(ChatFontNormal)
+		eb:SetPoint("TOPLEFT", 16, -16)
+		eb:SetPoint("BOTTOMRIGHT", -16, 40)
+		eb:SetAutoFocus(true)
+		eb:SetScript("OnEscapePressed", function() f:Hide() end)
+		local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		close:SetSize(90, 24)
+		close:SetPoint("BOTTOM", 0, 12)
+		close:SetText(CLOSE or "Close")
+		close:SetScript("OnClick", function() f:Hide() end)
+		f.eb = eb
+		debugFrame = f
+	end
+	debugFrame.eb:SetText(table.concat(lines, "\n"))
+	debugFrame:Show()
+	debugFrame.eb:SetFocus()
+	debugFrame.eb:HighlightText()
+end
+
 SLASH_GAMEPADFISHING1 = "/gamepadfishing"
 SLASH_GAMEPADFISHING2 = "/gfish"
 SlashCmdList.GAMEPADFISHING = function(msg)
@@ -389,6 +441,8 @@ SlashCmdList.GAMEPADFISHING = function(msg)
 	elseif cmd == "clear" then
 		DF.SetKey("poleKey", nil)
 		DF.SetKey("castKey", nil)
+	elseif cmd == "debug" then
+		ShowDebug()
 	elseif cmd == "autoloot" then
 		DB.autoLoot = not DB.autoLoot
 		Print("Auto loot while fishing: " .. (DB.autoLoot and "on" or "off") .. " (applies next time you equip your pole).")
@@ -396,7 +450,7 @@ SlashCmdList.GAMEPADFISHING = function(msg)
 		Print("Pole on/off: " .. KeyText(DB.poleKey) .. "   Cast / reel in: " .. KeyText(DB.castKey)
 			.. "   Auto loot: " .. (DB.autoLoot and "on" or "off"))
 		Print("/gfish pole - set the pole button   /gfish cast - set the fishing button")
-		Print("/gfish autoloot - auto loot while fishing on/off   /gfish clear - remove both buttons")
+		Print("/gfish autoloot - auto loot while fishing on/off   /gfish clear - remove both buttons   /gfish debug - info for bug reports")
 		if GetCVar("SoftTargetInteract") == nil then
 			Print("|cffff6060This client has no soft-target interact, so reeling in with a button won't work.|r")
 		end

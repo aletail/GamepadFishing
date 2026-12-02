@@ -2,6 +2,8 @@
 
 Controller fishing for **WoW Forever**. Two buttons, nothing else.
 
+> **Disclaimer:** Gamepad Fishing was coded by Claude, an AI that has never held a fishing pole, a controller, or a grudge against a bobber that landed behind a rock. All bugs are lovingly AI-generated; all fixes were earned at the water's edge.
+
 - **Pole button:** equips your fishing pole. Press it again to put your weapons back.
 - **Fishing button:** press to cast, press again to reel in.
 
@@ -28,6 +30,7 @@ Gamepad Fishing has no frames and no settings panel. It doesn't touch your actio
 | `/gfish cast` | Set the fishing button |
 | `/gfish autoloot` | Turn auto loot while fishing on or off |
 | `/gfish clear` | Remove both buttons |
+| `/gfish debug` | Show diagnostic info (selectable text, handy for bug reports) |
 
 ## Good to know
 
@@ -35,3 +38,22 @@ Gamepad Fishing has no frames and no settings panel. It doesn't touch your actio
 - Your weapons are remembered per character, including across a `/reload`.
 - If you have more than one pole, Gamepad Fishing uses the one you used last.
 - The pole button works in combat, so you can grab your weapons back fast.
+
+## Reporting bugs
+
+Please open an issue with:
+- what you did and what happened instead,
+- the output of `/gfish debug` (it opens already selected, so just press Ctrl+C),
+- any Lua error text (`/console scriptErrors 1` shows errors in game).
+
+## Updating for new patches
+
+Each WoW Forever patch changes the interface number. If the game lists Gamepad Fishing as *out of date*, update the `## Interface:` line in `GamepadFishing.toc`. You can find the current number with:
+
+```
+/run print(select(4, GetBuildInfo()))
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
