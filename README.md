@@ -5,7 +5,7 @@ Controller fishing for **WoW Forever**. A few buttons, nothing else.
 > **Disclaimer:** Gamepad Fishing was coded by Claude, an AI that has never held a fishing pole, a controller, or a grudge against a bobber that landed behind a rock. All bugs are lovingly AI-generated; all fixes were earned at the water's edge.
 
 - **Pole button:** equips your fishing pole. Press it again to put your weapons back.
-- **Fishing button:** press to cast, press again to reel in.
+- **X:** while your pole is equipped, press to cast, press again to reel in. Otherwise X works as usual.
 - **Lure button:** puts the best lure in your bags on your pole.
 
 Its few settings live in the game's own Options window.
@@ -13,7 +13,7 @@ Its few settings live in the game's own Options window.
 ## How it stays out of the way
 
 - **D-pad and face buttons, on any layer:** Gamepad Fishing puts a small macro into that slot of WoW Forever's gamepad bar, the same way DpadHeal does. Forever keeps handling your controller, so LT/RT layers work as usual and the bar shows the icons.
-- **The fishing and lure slots only fish while your pole is equipped and you're out of combat.** The rest of the time they do whatever the slot held before, and they show that icon. While you fish, they show the Fishing icon and the lure.
+- **X and the lure slot only fish while your pole is equipped and you're out of combat.** The rest of the time they do whatever they held before, and show that icon. While you fish, they show the Fishing icon and the lure.
 - **The pole slot** shows your pole, or your weapon while you're fishing. It replaces what was in that slot until you clear it, so pick an empty one.
 - **Reeling in** uses the game's own *Interact with Target* with soft targeting, which picks up your bobber without the mouse.
 - **Other buttons** (bumpers, stick clicks, keyboard keys) get a plain binding instead.
@@ -25,11 +25,12 @@ Its few settings live in the game's own Options window.
 1. Unzip into `World of Warcraft\_forever_\Interface\AddOns\` so the folder is `GamepadFishing` and contains `GamepadFishing.toc`.
 2. Type `/gfish` (or go to **Options → AddOns → Gamepad Fishing**).
 3. Click **Pole button**. The settings window closes; press the controller button you want (hold LT or RT to use that layer). The settings window comes back.
-4. Do the same for **Fishing button** and, if you like, **Lure button**.
+4. If you like, do the same for **Lure button**. X fishes automatically; there's nothing to set up for it.
 
 ## Settings
 
-- **Pole button**, **Fishing button** and **Lure button**: click, then press a button (holding a trigger for its layer). **Clear** puts the slot back the way it was.
+- **Pole button** and **Lure button**: click, then press a button (holding a trigger for its layer). **Clear** puts the slot back the way it was.
+- **Cast and reel in with X** (on by default): turn it off and X never fishes.
 - **Auto loot while fishing** (on by default): catches go straight to your bags while your pole is equipped.
 - **Louder bobber splash** (on by default): sound effects go to full and music and ambience go off while your pole is equipped, so you hear the bite. Your volumes come back when the pole comes off.
 - **Put my weapons back when combat starts** (on by default): if something attacks you while you're fishing, your weapons go back on automatically.
@@ -40,7 +41,6 @@ Its few settings live in the game's own Options window.
 | --- | --- |
 | `/gfish` | Open settings |
 | `/gfish pole` | Set the pole button |
-| `/gfish cast` | Set the fishing button |
 | `/gfish lure` | Set the lure button |
 | `/gfish debug` | Show diagnostic info (selectable text, handy for bug reports) |
 

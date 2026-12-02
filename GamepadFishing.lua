@@ -1,7 +1,7 @@
 -- Gamepad Fishing
 -- Controller fishing for WoW Forever. A few buttons, nothing else:
 --   Pole button:    equip your fishing pole; press again to put your weapons back.
---   Fishing button: press to cast, press again to reel in.
+--   X button:       while your pole is equipped, press to cast, press again to reel in.
 --   Lure button:    puts the best lure in your bags on your pole.
 --
 -- How the buttons work: for a d-pad or face button (on any trigger layer),
@@ -24,6 +24,7 @@ local DEFAULTS = {
 	autoLoot = true,    -- auto loot while the pole is equipped
 	loudSplash = true,  -- sound effects up, music and ambience off while the pole is equipped
 	combatSwap = true,  -- put your weapons back when combat starts
+	fishOnX = true,     -- X casts and reels in while the pole is equipped
 }
 
 -- Per character (bars, weapons and poles are per character).
@@ -39,7 +40,8 @@ local CHAR_DEFAULTS = {
 local DB, CDB
 local MH, OH = 16, 17
 local KEYS = { "poleKey", "castKey", "lureKey" }
-local LABEL = { poleKey = "Pole on/off", castKey = "Cast / reel in", lureKey = "Apply lure" }
+local LABEL = { poleKey = "Pole on/off", castKey = "Fishing (X)", lureKey = "Apply lure" }
+local FISH_KEY = "PAD3"  -- X on Xbox, Square on PlayStation
 local MACRO = { poleKey = "GF Pole", castKey = "GF Fish", lureKey = "GF Lure" }
 local BUTTON = { poleKey = "GamepadFishingPole", castKey = "GamepadFishingCast", lureKey = "GamepadFishingLure" }
 
@@ -607,8 +609,43 @@ function DF.ApplyKeys()
 	end
 end
 
+-- The fishing button is always X on the normal layer (when turned on).
+local warnedX
+local function AutoCast()
+	if InCombatLockdown() then return end
+	local cur = CDB.buttons.castKey
+	if not DB.fishOnX then
+		if cur then
+			RestoreSlot("castKey")
+			CDB.buttons.castKey = nil
+		end
+		return
+	end
+	if HeldLayer() then return end  -- read X's normal-layer slot only
+	local f = BarButtonFor(FISH_KEY)
+	local slot = f and FrameAction(f)
+	local want = slot and { slot = slot, key = FISH_KEY } or { key = FISH_KEY }
+	if slot then
+		for _, other in ipairs(KEYS) do
+			local b = CDB.buttons[other]
+			if other ~= "castKey" and b and b.slot == slot then
+				if not warnedX then
+					warnedX = true
+					Print("X is your " .. LABEL[other] .. " button, so it can't fish. Clear it or pick another button.")
+				end
+				if cur then RestoreSlot("castKey"); CDB.buttons.castKey = nil end
+				return
+			end
+		end
+	end
+	if cur and cur.slot == want.slot and cur.key == want.key then return end
+	if cur then RestoreSlot("castKey") end
+	CDB.buttons.castKey = want
+end
+
 -- Everything that depends on fishing / combat / bags.
 function DF.Refresh()
+	AutoCast()
 	UpdateSecureState()
 	DF.SyncSlots()
 	DF.ApplyKeys()
@@ -982,7 +1019,7 @@ local function BuildSettings()
 
 	local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-	sub:SetText("One button for your pole, one to cast and reel in, one for lures. Buttons can't be changed in combat.")
+	sub:SetText("A button for your pole and one for lures; X casts and reels in. Buttons can't be changed in combat.")
 
 	local y = -70
 
@@ -1031,11 +1068,12 @@ local function BuildSettings()
 
 	Picker("poleKey", "Pole button:",
 		"Equips your fishing pole. Press again to put your weapons back.")
-	Picker("castKey", "Fishing button:",
-		"Casts, then reels in. Only fishes while your pole is equipped and you're out of combat.")
 	Picker("lureKey", "Lure button:",
 		"Puts the best lure in your bags on your pole. Only while your pole is equipped.")
 
+	Check("Cast and reel in with X",
+		"While your pole is equipped and you're out of combat, X casts and then reels in. Otherwise X works as usual.",
+		"fishOnX", function() DF.Refresh() end)
 	Check("Auto loot while fishing",
 		"Turns on auto loot while your pole is equipped, so catches go straight to your bags.",
 		"autoLoot", DF.RefreshFishingSettings)
@@ -1051,9 +1089,9 @@ local function BuildSettings()
 	help:SetWidth(580)
 	help:SetJustifyH("LEFT")
 	help:SetText("D-pad and face buttons go into that slot of your gamepad bar (hold LT or RT while you press "
-		.. "to use that layer). The fishing and lure slots do what they did before whenever you aren't fishing. "
+		.. "to use that layer). X and the lure slot do what they did before whenever you aren't fishing. "
 		.. "Pick an empty slot for the pole button: whatever is there gets replaced until you clear it.\n\n"
-		.. "Slash commands: /gfish (this page), /gfish pole, /gfish cast, /gfish lure, /gfish debug")
+		.. "Slash commands: /gfish (this page), /gfish pole, /gfish lure, /gfish debug")
 
 	local warn = panel:CreateFontString(nil, "ARTWORK", "GameFontRedSmall")
 	warn:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -10)
@@ -1082,7 +1120,7 @@ SLASH_GAMEPADFISHING1 = "/gamepadfishing"
 SLASH_GAMEPADFISHING2 = "/gfish"
 SlashCmdList.GAMEPADFISHING = function(msg)
 	local cmd = (msg or ""):lower():match("^%s*(%S*)")
-	if cmd == "pole" or cmd == "cast" or cmd == "lure" then
+	if cmd == "pole" or cmd == "lure" then
 		local which = cmd .. "Key"
 		if InCombatLockdown() then Print("Can't change buttons in combat."); return end
 		DF.StartPick(which)
