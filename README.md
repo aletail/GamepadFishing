@@ -8,31 +8,31 @@ Controller fishing for **WoW Forever**. A few buttons, nothing else.
 - **Fishing button:** press to cast, press again to reel in.
 - **Lure button:** puts the best lure in your bags on your pole.
 
-It doesn't change your action bars. It just shows its icons on your gamepad bar while its buttons are doing something. Its few settings live in the game's own Options window.
+Its few settings live in the game's own Options window.
 
 ## How it stays out of the way
 
-- The **fishing and lure buttons only belong to Gamepad Fishing while your pole is equipped and you're out of combat.** The rest of the time that button does whatever it normally does on your gamepad bar. If something attacks you while you're fishing, the button goes back to its usual action right away.
+- **D-pad and face buttons, on any layer:** Gamepad Fishing puts a small macro into that slot of WoW Forever's gamepad bar, the same way DpadHeal does. Forever keeps handling your controller, so LT/RT layers work as usual and the bar shows the icons.
+- **The fishing and lure slots only fish while your pole is equipped and you're out of combat.** The rest of the time they do whatever the slot held before, and they show that icon. While you fish, they show the Fishing icon and the lure.
+- **The pole slot** shows your pole, or your weapon while you're fishing. It replaces what was in that slot until you clear it, so pick an empty one.
 - **Reeling in** uses the game's own *Interact with Target* with soft targeting, which picks up your bobber without the mouse.
+- **Other buttons** (bumpers, stick clicks, keyboard keys) get a plain binding instead.
 - While your pole is equipped, Gamepad Fishing turns on **soft-target interact** (and, if you leave them on, **auto loot** and the **louder splash**). When the pole comes off, every setting goes back the way you had it.
+- Your slots are put back when you log out, so turning the addon off leaves your bars as they were.
 
 ## Setup
 
 1. Unzip into `World of Warcraft\_forever_\Interface\AddOns\` so the folder is `GamepadFishing` and contains `GamepadFishing.toc`.
 2. Type `/gfish` (or go to **Options → AddOns → Gamepad Fishing**).
-3. Click **Pole button**, then press the controller button you want for the pole.
-4. Click **Fishing button**, then press the button you want for fishing. A button you also use for combat is fine: Gamepad Fishing only uses it while you're holding the pole.
-5. Optionally, click **Lure button** and press a button for applying lures.
-
-**Trigger combos:** hold a trigger while you press the button (for example LT + A). If your triggers act as modifiers in the gamepad settings, the combo is saved and shown as "LT + A".
+3. Click **Pole button**. The settings window closes; press the controller button you want (hold LT or RT to use that layer). The settings window comes back.
+4. Do the same for **Fishing button** and, if you like, **Lure button**.
 
 ## Settings
 
-- **Pole button**, **Fishing button** and **Lure button**: click, then press a key, controller button or trigger combo. **Clear** removes it.
+- **Pole button**, **Fishing button** and **Lure button**: click, then press a button (holding a trigger for its layer). **Clear** puts the slot back the way it was.
 - **Auto loot while fishing** (on by default): catches go straight to your bags while your pole is equipped.
 - **Louder bobber splash** (on by default): sound effects go to full and music and ambience go off while your pole is equipped, so you hear the bite. Your volumes come back when the pole comes off.
 - **Put my weapons back when combat starts** (on by default): if something attacks you while you're fishing, your weapons go back on automatically.
-- **Show icons on the gamepad bar** (on by default): each button's icon appears on its d-pad or face button while it does something. The pole button shows your pole, or your weapon while fishing. The fishing button shows a fishing icon, or a fish while your line is out. The lure button shows the lure it will use. Icons for trigger combos appear while you hold the trigger. Bumpers, stick clicks and other buttons that aren't on the gamepad bar don't get an icon.
 
 ## Commands
 
