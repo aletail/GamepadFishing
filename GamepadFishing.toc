@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Gamepad Fishing
+## Notes: Controller fishing: one button equips your pole (and puts your weapons back), one button casts and reels in.
+## Author: aletail
+## Version: @project-version@
+## IconTexture: Interface\Icons\Trade_Fishing
+## SavedVariables: GamepadFishingDB
+## SavedVariablesPerCharacter: GamepadFishingCharDB
+
+GamepadFishing.lua
