@@ -17,7 +17,9 @@ _G.GamepadFishing = DF
 local DEFAULTS = {
 	poleKey = nil,    -- pole on/off button
 	castKey = nil,    -- cast / reel in button
-	autoLoot = true,  -- auto loot while the pole is equipped
+	autoLoot = true,    -- auto loot while the pole is equipped
+	loudSplash = true,  -- sound effects up, music and ambience off while the pole is equipped
+	combatSwap = true,  -- put your weapons back when combat starts
 }
 
 -- Per character (weapons and poles are per character).
@@ -110,10 +112,15 @@ local function EnterFishingSettings()
 	if CDB.saved then return end
 	local want = { SoftTargetInteract = "3" }  -- lets Interact find your bobber
 	if DB.autoLoot then want.autoLootDefault = "1" end
+	if DB.loudSplash then
+		want.Sound_SFXVolume = "1"
+		want.Sound_MusicVolume = "0"
+		want.Sound_AmbienceVolume = "0"
+	end
 	CDB.saved = {}
 	for k, v in pairs(want) do
 		local cur = GetCVar(k)
-		if cur ~= nil and cur ~= v then
+		if cur ~= nil and tonumber(cur) ~= tonumber(v) then
 			CDB.saved[k] = cur
 			SetCVar(k, v)
 		end
@@ -124,6 +131,20 @@ local function LeaveFishingSettings()
 	if not CDB.saved then return end
 	for k, v in pairs(CDB.saved) do SetCVar(k, v) end
 	CDB.saved = nil
+end
+
+-- A setting changed while you're fishing: apply it now.
+function DF.RefreshFishingSettings()
+	if PoleEquipped() then
+		LeaveFishingSettings()
+		EnterFishingSettings()
+	end
+end
+
+-- Settings panel refreshers (filled in when the panel is built).
+local refreshers = {}
+local function RefreshPanel()
+	for _, f in ipairs(refreshers) do f() end
 end
 
 ---------------------------------------------------------------------------
@@ -232,6 +253,7 @@ function DF.SetKey(which, key)
 	DB[which] = key
 	Print(LABEL[which] .. ": " .. (key and GetBindingText(key) or "not set"))
 	DF.ApplyKeys()
+	RefreshPanel()
 end
 
 -- Waits for one key or controller press (only while asked to).
@@ -264,7 +286,7 @@ local function Catch(_, key)
 	end
 	local which = catcher.which
 	StopCatch()
-	if key == "ESCAPE" then Print("Cancelled."); return end
+	if key == "ESCAPE" then RefreshPanel(); return end
 	local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
 		.. (IsShiftKeyDown() and "SHIFT-" or "") .. key
 	DF.SetKey(which, combo)
@@ -281,7 +303,13 @@ function DF.StartCatch(which)
 		catcher:SetScript("OnGamePadButtonDown", Catch)
 		if catcher.EnableGamePadButton then catcher:EnableGamePadButton(true) end
 	end
-	Print("Press the key or controller button for " .. LABEL[which] .. ". (Esc cancels.)")
+	RefreshPanel()
+end
+
+DF.StopCatch = StopCatch
+
+function DF.IsCatching(which)
+	return catcher.which == which
 end
 
 ---------------------------------------------------------------------------
@@ -348,6 +376,9 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 		-- Fires just before combat locks bindings: hand the cast button back now.
 		inCombat = true
 		DF.ApplyKeys()
+		if DB.combatSwap and PoleEquipped() and (CDB.mh or CDB.oh) then
+			DF.TogglePole()
+		end
 
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		inCombat = false
@@ -397,6 +428,10 @@ local function ShowDebug()
 		"SoftTargetInteract: " .. tostring(GetCVar("SoftTargetInteract"))
 			.. "   autoLootDefault: " .. tostring(GetCVar("autoLootDefault"))
 			.. "   ActionButtonUseKeyDown: " .. tostring(GetCVar("ActionButtonUseKeyDown")),
+		"Auto loot: " .. tostring(DB.autoLoot) .. "   Louder splash: " .. tostring(DB.loudSplash)
+			.. "   Weapons back in combat: " .. tostring(DB.combatSwap),
+		"Volumes: sfx " .. tostring(GetCVar("Sound_SFXVolume")) .. "  music " .. tostring(GetCVar("Sound_MusicVolume"))
+			.. "  ambience " .. tostring(GetCVar("Sound_AmbienceVolume")),
 		"Settings to restore: " .. (CDB.saved and next(CDB.saved) and "yes" or "none"),
 		"Cast key binding now: " .. tostring(DB.castKey and GetBindingAction(DB.castKey, true)),
 	}
@@ -430,29 +465,136 @@ local function ShowDebug()
 	debugFrame.eb:HighlightText()
 end
 
+---------------------------------------------------------------------------
+-- Settings panel (Options > AddOns > Gamepad Fishing)
+---------------------------------------------------------------------------
+local category
+
+local function BuildSettings()
+	local panel = CreateFrame("Frame")
+	panel:Hide()  -- the Settings window shows it
+	panel.name = "Gamepad Fishing"
+
+	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -16)
+	title:SetText("Gamepad Fishing")
+
+	local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+	sub:SetText("One button for your pole, one to cast and reel in. Buttons can't be changed in combat.")
+
+	local y = -70
+
+	local function KeyPicker(which, label, tip)
+		local l = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		l:SetPoint("TOPLEFT", 20, y - 6)
+		l:SetText(label)
+		local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+		b:SetSize(220, 24)
+		b:SetPoint("TOPLEFT", 140, y - 2)
+		local clear = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+		clear:SetSize(70, 24)
+		clear:SetPoint("LEFT", b, "RIGHT", 6, 0)
+		clear:SetText("Clear")
+		local function Refresh()
+			if DF.IsCatching(which) then
+				b:SetText("|cffffd100Press a key or button...|r")
+			else
+				b:SetText(KeyText(DB[which]))
+			end
+		end
+		b:SetScript("OnClick", function() DF.StartCatch(which) end)
+		clear:SetScript("OnClick", function() DF.SetKey(which, nil) end)
+		refreshers[#refreshers + 1] = Refresh
+		local d = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		d:SetPoint("TOPLEFT", l, "BOTTOMLEFT", 0, -10)
+		d:SetText(tip)
+		y = y - 56
+	end
+
+	local function Check(label, tip, key, onChange)
+		local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+		cb:SetPoint("TOPLEFT", 16, y)
+		local t = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		t:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+		t:SetText(label)
+		local d = cb:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -2)
+		d:SetText(tip)
+		cb:SetScript("OnClick", function(s)
+			DB[key] = s:GetChecked() and true or false
+			if onChange then onChange() end
+		end)
+		refreshers[#refreshers + 1] = function() cb:SetChecked(DB[key]) end
+		y = y - 40
+	end
+
+	KeyPicker("poleKey", "Pole button:",
+		"Equips your fishing pole. Press again to put your weapons back.")
+	KeyPicker("castKey", "Fishing button:",
+		"Casts, then reels in. Only used while your pole is equipped and you're out of combat.")
+
+	Check("Auto loot while fishing",
+		"Turns on auto loot while your pole is equipped, so catches go straight to your bags.",
+		"autoLoot", DF.RefreshFishingSettings)
+	Check("Louder bobber splash",
+		"Sound effects up, music and ambience off while your pole is equipped. Your volumes come back after.",
+		"loudSplash", DF.RefreshFishingSettings)
+	Check("Put my weapons back when combat starts",
+		"If something attacks you while you're fishing, your weapons go back on automatically.",
+		"combatSwap")
+
+	local help = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	help:SetPoint("TOPLEFT", 16, y - 16)
+	help:SetWidth(580)
+	help:SetJustifyH("LEFT")
+	help:SetText("Slash commands: /gfish (this page), /gfish pole, /gfish cast, /gfish debug")
+
+	local warn = panel:CreateFontString(nil, "ARTWORK", "GameFontRedSmall")
+	warn:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -10)
+	warn:SetWidth(580)
+	warn:SetJustifyH("LEFT")
+	refreshers[#refreshers + 1] = function()
+		warn:SetText(GetCVar("SoftTargetInteract") == nil
+			and "This client has no soft-target interact, so reeling in with a button won't work." or "")
+	end
+
+	panel:SetScript("OnShow", RefreshPanel)
+	panel:SetScript("OnHide", function() DF.StopCatch() end)
+
+	category = Settings.RegisterCanvasLayoutCategory(panel, "Gamepad Fishing")
+	Settings.RegisterAddOnCategory(category)
+end
+
+local function OpenSettings()
+	if category then Settings.OpenToCategory(category:GetID()) end
+end
+
+---------------------------------------------------------------------------
+-- Slash commands
+---------------------------------------------------------------------------
 SLASH_GAMEPADFISHING1 = "/gamepadfishing"
 SLASH_GAMEPADFISHING2 = "/gfish"
 SlashCmdList.GAMEPADFISHING = function(msg)
 	local cmd = (msg or ""):lower():match("^%s*(%S*)")
-	if cmd == "pole" then
-		DF.StartCatch("poleKey")
-	elseif cmd == "cast" then
-		DF.StartCatch("castKey")
-	elseif cmd == "clear" then
-		DF.SetKey("poleKey", nil)
-		DF.SetKey("castKey", nil)
+	if cmd == "pole" or cmd == "cast" then
+		local which = cmd .. "Key"
+		if InCombatLockdown() then Print("Can't change keys in combat."); return end
+		Print("Press the key or controller button for " .. LABEL[which] .. ". (Esc cancels.)")
+		DF.StartCatch(which)
 	elseif cmd == "debug" then
 		ShowDebug()
-	elseif cmd == "autoloot" then
-		DB.autoLoot = not DB.autoLoot
-		Print("Auto loot while fishing: " .. (DB.autoLoot and "on" or "off") .. " (applies next time you equip your pole).")
 	else
-		Print("Pole on/off: " .. KeyText(DB.poleKey) .. "   Cast / reel in: " .. KeyText(DB.castKey)
-			.. "   Auto loot: " .. (DB.autoLoot and "on" or "off"))
-		Print("/gfish pole - set the pole button   /gfish cast - set the fishing button")
-		Print("/gfish autoloot - auto loot while fishing on/off   /gfish clear - remove both buttons   /gfish debug - info for bug reports")
-		if GetCVar("SoftTargetInteract") == nil then
-			Print("|cffff6060This client has no soft-target interact, so reeling in with a button won't work.|r")
-		end
+		OpenSettings()
 	end
 end
+
+-- The panel needs the saved settings, so build it once they're loaded.
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("PLAYER_LOGIN")
+loader:SetScript("OnEvent", function()
+	BuildSettings()
+	if GetCVar("SoftTargetInteract") == nil then
+		Print("|cffff6060This client has no soft-target interact, so reeling in with a button won't work.|r")
+	end
+end)
