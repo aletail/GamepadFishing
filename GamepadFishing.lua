@@ -2,6 +2,7 @@
 -- Controller fishing for WoW Forever. Two buttons, nothing else:
 --   Pole button:    equip your fishing pole; press again to put your weapons back.
 --   Fishing button: press to cast, press again to reel in.
+--   Lure button:    puts the best lure in your bags on your pole.
 --
 -- The fishing button only belongs to Gamepad Fishing while your pole is in your
 -- hands and you're out of combat. The rest of the time it does whatever it
@@ -17,6 +18,8 @@ _G.GamepadFishing = DF
 local DEFAULTS = {
 	poleKey = nil,    -- pole on/off button
 	castKey = nil,    -- cast / reel in button
+	lureKey = nil,    -- apply lure button
+	barIcons = true,    -- show the buttons' icons on the gamepad bar
 	autoLoot = true,    -- auto loot while the pole is equipped
 	loudSplash = true,  -- sound effects up, music and ambience off while the pole is equipped
 	combatSwap = true,  -- put your weapons back when combat starts
@@ -32,10 +35,27 @@ local CHAR_DEFAULTS = {
 
 local DB, CDB
 local MH, OH = 16, 17
-local LABEL = { poleKey = "Pole on/off", castKey = "Cast / reel in" }
+local LABEL = { poleKey = "Pole on/off", castKey = "Cast / reel in", lureKey = "Apply lure" }
+local KEYS = { "poleKey", "castKey", "lureKey" }
 
 local function Print(msg)
 	print("|cff33ccffGamepad Fishing:|r " .. msg)
+end
+
+-- "SHIFT-PAD1" -> "LT + A" when your triggers act as modifiers.
+local function KeyText(k)
+	if not k then return "not set" end
+	local base = k:match("([^%-]+)$") or k
+	local parts = {}
+	for _, m in ipairs({ "ALT", "CTRL", "SHIFT" }) do
+		if k:find(m .. "-", 1, true) then
+			local name = ({ ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift" })[m]
+			local pad = GetCVar("GamePadEmulate" .. name)
+			parts[#parts + 1] = (pad and pad ~= "" and pad ~= "none") and GetBindingText(pad) or GetBindingText(m)
+		end
+	end
+	parts[#parts + 1] = GetBindingText(base)
+	return table.concat(parts, " + ")
 end
 
 local function notSecret(v)
@@ -213,9 +233,65 @@ castBtn:WrapScript(castBtn, "OnClick", [[
 	if down ~= nil and down ~= self:GetAttribute("pressphase") then return false end
 ]])
 
+---------------------------------------------------------------------------
+-- Lure button. Secure macro "/use <lure>" then "/use 16" (your pole).
+-- Picks the strongest lure in your bags; updated out of combat.
+---------------------------------------------------------------------------
+-- itemID = fishing bonus
+local LURES = {
+	[6529] = 25,   -- Shiny Bauble
+	[6530] = 50,   -- Nightcrawlers
+	[6811] = 50,   -- Aquadynamic Fish Lens
+	[6532] = 75,   -- Bright Baubles
+	[7307] = 75,   -- Flesh Eating Worm
+	[6533] = 100,  -- Aquadynamic Fish Attractor
+}
+
+local function BestLure()
+	local bestID, bestBonus
+	for bag = 0, BAGS do
+		for slot = 1, (NumSlots(bag) or 0) do
+			local id = ItemID(SlotLink(bag, slot))
+			local bonus = id and LURES[id]
+			if bonus and (not bestBonus or bonus > bestBonus) then bestID, bestBonus = id, bonus end
+		end
+	end
+	return bestID
+end
+
+local lureBtn = CreateFrame("Button", "GamepadFishingLure", UIParent, "SecureActionButtonTemplate, SecureHandlerBaseTemplate")
+lureBtn:SetSize(1, 1)
+lureBtn:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+lureBtn:SetAlpha(0)
+lureBtn:EnableMouse(false)
+lureBtn:RegisterForClicks("AnyDown", "AnyUp")
+lureBtn:SetAttribute("pressphase", true)
+lureBtn:WrapScript(lureBtn, "OnClick", [[
+	if down ~= nil and down ~= self:GetAttribute("pressphase") then return false end
+]])
+lureBtn:HookScript("OnClick", function(_, _, down)
+	if down ~= GetCVarBool("ActionButtonUseKeyDown") then return end
+	if not lureBtn:GetAttribute("type") then Print("No lure in your bags.") end
+end)
+
+local currentLure
+function DF.UpdateLure()
+	if InCombatLockdown() then return end
+	currentLure = BestLure()
+	if currentLure then
+		lureBtn:SetAttribute("type", "macro")
+		lureBtn:SetAttribute("macrotext", "/use item:" .. currentLure .. "\n/use " .. MH)
+	else
+		lureBtn:SetAttribute("type", nil)
+		lureBtn:SetAttribute("macrotext", nil)
+	end
+end
+
 local function ApplyPhase()
 	if InCombatLockdown() then return end
-	castBtn:SetAttribute("pressphase", GetCVarBool("ActionButtonUseKeyDown") and true or false)
+	local phase = GetCVarBool("ActionButtonUseKeyDown") and true or false
+	castBtn:SetAttribute("pressphase", phase)
+	lureBtn:SetAttribute("pressphase", phase)
 end
 
 ---------------------------------------------------------------------------
@@ -229,29 +305,40 @@ local reeling = false
 local inCombat = false
 
 function DF.ApplyKeys()
-	if InCombatLockdown() or not DB then return end
+	if not DB then return end
+	if InCombatLockdown() then
+		if DF.UpdateIcons then DF.UpdateIcons() end
+		return
+	end
 	ClearOverrideBindings(keyOwner)
 	if DB.poleKey then
 		SetOverrideBindingClick(keyOwner, true, DB.poleKey, "GamepadFishingPole", "LeftButton")
 	end
-	if DB.castKey and not inCombat and PoleEquipped() then
+	local fishing = not inCombat and PoleEquipped()
+	if DB.lureKey and fishing then
+		SetOverrideBindingClick(keyOwner, true, DB.lureKey, "GamepadFishingLure", "LeftButton")
+	end
+	if DB.castKey and fishing then
 		if reeling then
 			SetOverrideBinding(keyOwner, true, DB.castKey, "INTERACTTARGET")
 		else
 			SetOverrideBindingClick(keyOwner, true, DB.castKey, "GamepadFishingCast", "LeftButton")
 		end
 	end
+	if DF.UpdateIcons then DF.UpdateIcons() end
 end
 
 function DF.SetKey(which, key)
 	if InCombatLockdown() then Print("Can't change keys in combat."); return end
-	local other = (which == "poleKey") and "castKey" or "poleKey"
-	if key and DB[other] == key then
-		Print(GetBindingText(key) .. " is already your " .. LABEL[other] .. " button.")
-		return
+	for _, other in ipairs(KEYS) do
+		if key and other ~= which and DB[other] == key then
+			Print(KeyText(key) .. " is already your " .. LABEL[other] .. " button.")
+			RefreshPanel()
+			return
+		end
 	end
 	DB[which] = key
-	Print(LABEL[which] .. ": " .. (key and GetBindingText(key) or "not set"))
+	Print(LABEL[which] .. ": " .. KeyText(key))
 	DF.ApplyKeys()
 	RefreshPanel()
 end
@@ -313,6 +400,149 @@ function DF.IsCatching(which)
 end
 
 ---------------------------------------------------------------------------
+-- Icons on Forever's gamepad bar. The d-pad and face buttons are
+-- "...TopBarActionButton1-8" in two groups of four: d-pad on the left, face
+-- buttons on the right. Gamepad Fishing draws its icon over the bar button for
+-- each of its keys, only while that key does something and only while you
+-- hold the key's modifier (so "LT + A" shows on A while LT is held).
+---------------------------------------------------------------------------
+local SIDE = {
+	PADDUP = { "dpad", "top" }, PADDDOWN = { "dpad", "bottom" },
+	PADDLEFT = { "dpad", "left" }, PADDRIGHT = { "dpad", "right" },
+	PAD4 = { "face", "top" }, PAD1 = { "face", "bottom" },
+	PAD3 = { "face", "left" }, PAD2 = { "face", "right" },
+}
+
+local barCache = {}
+
+local function BarButtonSized(f)
+	if not (f and f.IsVisible and f:IsVisible()) then return false end
+	local w, h = f:GetSize()
+	return w and h and w >= 8 and h >= 8 and w <= 100 and h <= 100
+end
+
+local function ScanBar()
+	wipe(barCache)
+	local groups = {}
+	local f = EnumerateFrames()
+	while f do
+		pcall(function()
+			local name = f:GetName()
+			local n = name and name:match("^GamepadMainActionBarFrame.*TopBarActionButton(%d+)$")
+			if n and BarButtonSized(f) then
+				local g = math.floor((tonumber(n) - 1) / 4) + 1
+				groups[g] = groups[g] or {}
+				local x, y = f:GetCenter()
+				if x and y then table.insert(groups[g], { f = f, x = x, y = y }) end
+			end
+		end)
+		f = EnumerateFrames(f)
+	end
+	local list = {}
+	for _, g in pairs(groups) do
+		if #g >= 2 then
+			local sx = 0
+			for _, b in ipairs(g) do sx = sx + b.x end
+			g.x = sx / #g
+			list[#list + 1] = g
+		end
+	end
+	if #list < 2 then return end
+	table.sort(list, function(a, b) return a.x < b.x end)
+	local named = { dpad = list[1], face = list[#list] }
+	for base, where in pairs(SIDE) do
+		local best
+		for _, b in ipairs(named[where[1]]) do
+			local side = where[2]
+			if not best
+				or (side == "top" and b.y > best.y) or (side == "bottom" and b.y < best.y)
+				or (side == "left" and b.x < best.x) or (side == "right" and b.x > best.x) then
+				best = b
+			end
+		end
+		barCache[base] = best and best.f
+	end
+end
+
+local function BarButtonFor(base)
+	if not SIDE[base] then return nil end
+	local f = barCache[base]
+	if not BarButtonSized(f) then
+		ScanBar()
+		f = barCache[base]
+	end
+	return BarButtonSized(f) and f or nil
+end
+
+local function CurrentMods()
+	return (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+		.. (IsShiftKeyDown() and "SHIFT-" or "")
+end
+
+local overlays = {}
+
+local function Overlay(which)
+	local o = overlays[which]
+	if o then return o end
+	o = CreateFrame("Frame", nil, UIParent)
+	o:EnableMouse(false)
+	o:Hide()
+	o.icon = o:CreateTexture(nil, "OVERLAY")
+	o.icon:SetAllPoints()
+	o.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	overlays[which] = o
+	return o
+end
+
+local function ItemIcon(idOrLink)
+	if not idOrLink then return nil end
+	local _, _, _, _, icon = GetInstant(idOrLink)
+	return icon
+end
+
+-- What each key shows right now (nil = the key isn't doing anything).
+local function IconFor(which)
+	local fishing = PoleEquipped()
+	if which == "poleKey" then
+		if fishing then
+			return ItemIcon(CDB.mh) or ItemIcon(CDB.oh) or "Interface\\Icons\\INV_Sword_04"
+		end
+		return ItemIcon(CDB.pole) or ItemIcon(FindPole()) or "Interface\\Icons\\INV_Fishingpole_02"
+	end
+	if not fishing or inCombat then return nil end
+	if which == "castKey" then
+		return reeling and "Interface\\Icons\\INV_Misc_Fish_02" or "Interface\\Icons\\Trade_Fishing"
+	end
+	if which == "lureKey" then
+		return currentLure and ItemIcon(currentLure) or nil
+	end
+end
+
+function DF.UpdateIcons()
+	if not DB then return end
+	local mods = CurrentMods()
+	for _, which in ipairs(KEYS) do
+		local o = Overlay(which)
+		local key = DB[which]
+		local base = key and (key:match("([^%-]+)$") or key)
+		local keyMods = key and key:sub(1, #key - #base) or ""
+		local icon = DB.barIcons and key and keyMods == mods and IconFor(which)
+		local f = icon and BarButtonFor(base)
+		if f then
+			o:ClearAllPoints()
+			o:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2)
+			o:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+			o:SetFrameStrata(f:GetFrameStrata())
+			o:SetFrameLevel(f:GetFrameLevel() + 5)
+			o.icon:SetTexture(icon)
+			o:Show()
+		else
+			o:Hide()
+		end
+	end
+end
+
+---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
 local function OnEquipmentChanged()
@@ -345,6 +575,8 @@ ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("CVAR_UPDATE")
+ev:RegisterEvent("BAG_UPDATE_DELAYED")
+ev:RegisterEvent("MODIFIER_STATE_CHANGED")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 
@@ -367,7 +599,10 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 		ApplyPhase()
 		-- Settings left over from a crash or a /reload while fishing.
 		if PoleEquipped() then EnterFishingSettings() else LeaveFishingSettings() end
+		DF.UpdateLure()
 		DF.ApplyKeys()
+		-- The gamepad bar finishes setting up a moment after login.
+		C_Timer.After(2, DF.UpdateIcons)
 
 	elseif event == "PLAYER_EQUIPMENT_CHANGED" then
 		if arg1 == MH or arg1 == OH then OnEquipmentChanged() end
@@ -383,6 +618,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		inCombat = false
 		ApplyPhase()
+		DF.UpdateLure()
 		DF.ApplyKeys()
 
 	elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
@@ -397,6 +633,13 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 			DF.ApplyKeys()
 		end
 
+	elseif event == "BAG_UPDATE_DELAYED" then
+		DF.UpdateLure()
+		DF.UpdateIcons()
+
+	elseif event == "MODIFIER_STATE_CHANGED" then
+		DF.UpdateIcons()
+
 	elseif event == "CVAR_UPDATE" then
 		ApplyPhase()
 	end
@@ -405,9 +648,6 @@ end)
 ---------------------------------------------------------------------------
 -- /gfish
 ---------------------------------------------------------------------------
-local function KeyText(k)
-	return k and GetBindingText(k) or "not set"
-end
 
 -- /gfish debug: everything useful for a bug report, in a box you can copy.
 local debugFrame
@@ -418,7 +658,22 @@ local function ShowDebug()
 		"Gamepad Fishing " .. tostring(meta and meta(ADDON, "Version")),
 		"Client: " .. tostring(version) .. " (" .. tostring(build) .. "), interface " .. tostring(iface),
 		"Fishing spell: " .. tostring(FISHING),
-		"Pole key: " .. tostring(DB.poleKey) .. "   Cast key: " .. tostring(DB.castKey),
+		"Pole key: " .. tostring(DB.poleKey) .. "   Cast key: " .. tostring(DB.castKey)
+			.. "   Lure key: " .. tostring(DB.lureKey),
+		"Lure in bags: " .. tostring(currentLure) .. "   Lure button: " .. tostring(lureBtn:GetAttribute("macrotext")):gsub("\n", " | "),
+		"Bar buttons: " .. (function()
+			local out = {}
+			for _, which in ipairs(KEYS) do
+				local k = DB[which]
+				local base = k and (k:match("([^%-]+)$") or k)
+				local f = base and BarButtonFor(base)
+				out[#out + 1] = which .. "=" .. (f and (f:GetName() or "?") or "none")
+					.. (overlays[which] and overlays[which]:IsShown() and " (icon shown)" or "")
+			end
+			return table.concat(out, ", ")
+		end)(),
+		"Trigger modifiers: shift=" .. tostring(GetCVar("GamePadEmulateShift")) .. " ctrl="
+			.. tostring(GetCVar("GamePadEmulateCtrl")) .. " alt=" .. tostring(GetCVar("GamePadEmulateAlt")),
 		"Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
 			.. "   In combat: " .. tostring(inCombat),
 		"Main hand: " .. tostring(GetInventoryItemLink("player", MH)),
@@ -533,6 +788,8 @@ local function BuildSettings()
 		"Equips your fishing pole. Press again to put your weapons back.")
 	KeyPicker("castKey", "Fishing button:",
 		"Casts, then reels in. Only used while your pole is equipped and you're out of combat.")
+	KeyPicker("lureKey", "Lure button:",
+		"Puts the best lure in your bags on your pole. Only used while your pole is equipped.")
 
 	Check("Auto loot while fishing",
 		"Turns on auto loot while your pole is equipped, so catches go straight to your bags.",
@@ -543,12 +800,16 @@ local function BuildSettings()
 	Check("Put my weapons back when combat starts",
 		"If something attacks you while you're fishing, your weapons go back on automatically.",
 		"combatSwap")
+	Check("Show icons on the gamepad bar",
+		"Shows each button's icon on your d-pad or face buttons while it does something. Hold the trigger to see trigger combos.",
+		"barIcons", function() DF.UpdateIcons() end)
 
 	local help = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	help:SetPoint("TOPLEFT", 16, y - 16)
 	help:SetWidth(580)
 	help:SetJustifyH("LEFT")
-	help:SetText("Slash commands: /gfish (this page), /gfish pole, /gfish cast, /gfish debug")
+	help:SetText("Hold a trigger while picking a button to use a combo like LT + A.\n\n"
+		.. "Slash commands: /gfish (this page), /gfish pole, /gfish cast, /gfish lure, /gfish debug")
 
 	local warn = panel:CreateFontString(nil, "ARTWORK", "GameFontRedSmall")
 	warn:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -10)
@@ -577,7 +838,7 @@ SLASH_GAMEPADFISHING1 = "/gamepadfishing"
 SLASH_GAMEPADFISHING2 = "/gfish"
 SlashCmdList.GAMEPADFISHING = function(msg)
 	local cmd = (msg or ""):lower():match("^%s*(%S*)")
-	if cmd == "pole" or cmd == "cast" then
+	if cmd == "pole" or cmd == "cast" or cmd == "lure" then
 		local which = cmd .. "Key"
 		if InCombatLockdown() then Print("Can't change keys in combat."); return end
 		Print("Press the key or controller button for " .. LABEL[which] .. ". (Esc cancels.)")
