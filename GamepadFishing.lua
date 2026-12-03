@@ -28,6 +28,7 @@ local DEFAULTS = {
 	sfxLevel = 1,       -- louder splash: sound effects volume while fishing (0-1)
 	musicLevel = 0,     -- louder splash: music volume while fishing
 	ambienceLevel = 0,  -- louder splash: ambience volume while fishing
+	lureChoose = true,  -- lure button: choose from a list when you carry more than one kind
 }
 
 -- Per character (bars, weapons and poles are per character).
@@ -264,8 +265,11 @@ local lureBtn = SecureButton("GamepadFishingLure")
 -- action, and explains when there's no lure.
 lureBtn:HookScript("OnClick", function(self, _, down)
 	if down ~= nil and down ~= Phase() then return end
-	if self:GetAttribute("fishing") and not InCombatLockdown() and not DF.currentLure then
+	if not self:GetAttribute("fishing") or InCombatLockdown() then return end
+	if not DF.currentLure then
 		Print("No lure in your bags.")
+	elseif DF.ChoosingLure() then
+		DF.OpenLurePicker()
 	end
 end)
 
@@ -293,10 +297,37 @@ local function BestLure()
 	return bestID
 end
 
+-- Every kind of lure in your bags, strongest first.
+local function LureList()
+	local seen, list = {}, {}
+	for bag = 0, BAGS do
+		for slot = 1, (NumSlots(bag) or 0) do
+			local id = ItemID(SlotLink(bag, slot))
+			if id and LURES[id] and not seen[id] then
+				seen[id] = true
+				list[#list + 1] = { id = id, bonus = LURES[id] }
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.bonus ~= b.bonus then return a.bonus > b.bonus end
+		return a.id < b.id
+	end)
+	return list
+end
+
 local currentLure
+local lureList = {}
 function DF.UpdateLure()
 	currentLure = BestLure()
 	DF.currentLure = currentLure
+	lureList = LureList()
+	if DF.RefreshLurePicker then DF.RefreshLurePicker() end
+end
+
+-- Choosing shows the list only when there's a choice to make.
+local function ChoosingLure()
+	return DB.lureChoose and #lureList > 1
 end
 
 -- Out of combat: tell the secure buttons whether you're fishing.
@@ -308,6 +339,146 @@ local function UpdateSecureState()
 		b:SetAttribute("fishing", fishing)
 		b:SetAttribute("pressphase", phase)
 	end
+end
+
+
+---------------------------------------------------------------------------
+-- Lure picker: a small window listing your lures. While it's open the
+-- d-pad picks, A applies and B closes (mouse clicks work too). Each lure is
+-- a secure button that runs "/use <lure>" then "/use 16" itself.
+---------------------------------------------------------------------------
+DF.ChoosingLure = ChoosingLure
+
+local picker = CreateFrame("Frame", "GamepadFishingLurePicker", UIParent, "BackdropTemplate")
+picker:SetSize(220, 110)
+picker:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 260)
+picker:SetFrameStrata("DIALOG")
+picker:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+picker:SetBackdropColor(0, 0, 0, 0.85)
+picker:SetBackdropBorderColor(0.3, 0.7, 1, 1)
+picker:Hide()
+
+local pickerTitle = picker:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+pickerTitle:SetPoint("TOP", 0, -8)
+pickerTitle:SetText("Choose a lure")
+
+local pickerName = picker:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+pickerName:SetPoint("BOTTOM", 0, 24)
+
+local pickerHint = picker:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+pickerHint:SetPoint("BOTTOM", 0, 8)
+pickerHint:SetText("D-pad: choose    " .. GetBindingText("PAD1") .. ": apply    " .. GetBindingText("PAD2") .. ": close")
+
+local rows = {}
+local selected = 1
+local pickerOwner = CreateFrame("Frame")
+
+local function CloseLurePicker()
+	if InCombatLockdown() then return end
+	ClearOverrideBindings(pickerOwner)
+	picker:Hide()
+end
+DF.CloseLurePicker = CloseLurePicker
+
+local function Row(i)
+	local r = rows[i]
+	if r then return r end
+	r = CreateFrame("Button", "GamepadFishingLureChoice" .. i, picker, "SecureActionButtonTemplate, SecureHandlerBaseTemplate")
+	r:SetSize(40, 40)
+	r:RegisterForClicks("AnyDown", "AnyUp")
+	r:SetAttribute("type", "macro")
+	r:SetAttribute("pressphase", true)
+	r:WrapScript(r, "OnClick", [[
+		if down ~= nil and down ~= self:GetAttribute("pressphase") then return false end
+	]])
+	r.icon = r:CreateTexture(nil, "ARTWORK")
+	r.icon:SetAllPoints()
+	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	r.count = r:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+	r.count:SetPoint("BOTTOMRIGHT", -2, 2)
+	r.bonus = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.bonus:SetPoint("TOP", r, "BOTTOM", 0, -2)
+	r.ring = r:CreateTexture(nil, "OVERLAY")
+	r.ring:SetPoint("TOPLEFT", -3, 3)
+	r.ring:SetPoint("BOTTOMRIGHT", 3, -3)
+	r.ring:SetColorTexture(0.3, 0.7, 1, 0.5)
+	r.ring:SetDrawLayer("BACKGROUND")
+	r:SetScript("OnEnter", function(self)
+		selected = self.index
+		DF.RefreshLurePicker()
+	end)
+	r:HookScript("OnClick", function(_, _, down)
+		if down ~= nil and down ~= Phase() then return end
+		C_Timer.After(0, CloseLurePicker)
+	end)
+	rows[i] = r
+	return r
+end
+
+local function Select(i)
+	if #lureList == 0 then return end
+	selected = ((i - 1) % #lureList) + 1
+	DF.RefreshLurePicker()
+	-- A applies whatever is selected.
+	if not InCombatLockdown() and picker:IsShown() then
+		SetOverrideBindingClick(pickerOwner, true, "PAD1", "GamepadFishingLureChoice" .. selected, "LeftButton")
+		SetOverrideBindingClick(pickerOwner, true, "ENTER", "GamepadFishingLureChoice" .. selected, "LeftButton")
+	end
+end
+
+function DF.RefreshLurePicker()
+	if not picker:IsShown() or InCombatLockdown() then return end
+	if #lureList == 0 then CloseLurePicker(); return end
+	if selected > #lureList then selected = 1 end
+	local phase = Phase()
+	local w = #lureList * 48 - 8
+	picker:SetWidth(math.max(220, w + 32))
+	for i, r in ipairs(rows) do if i > #lureList then r:Hide() end end
+	for i, l in ipairs(lureList) do
+		local r = Row(i)
+		r.index = i
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", picker, "TOP", -w / 2 + (i - 1) * 48, -28)
+		r:SetAttribute("macrotext", "/use item:" .. l.id .. "\n/use " .. MH)
+		r:SetAttribute("pressphase", phase)
+		r.icon:SetTexture(ItemIcon(l.id))
+		local n = (C_Item and C_Item.GetItemCount or GetItemCount)(l.id)
+		r.count:SetText(n and n > 1 and n or "")
+		r.bonus:SetText("+" .. l.bonus)
+		r.ring:SetShown(i == selected)
+		r:Show()
+		if i == selected then
+			local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(l.id))
+				or (GetItemInfo and GetItemInfo(l.id))
+			pickerName:SetText(name or ("item " .. l.id))
+		end
+	end
+end
+
+-- Insecure helper buttons the d-pad and B click while the window is open.
+local nav = CreateFrame("Button", "GamepadFishingLureNav", UIParent)
+nav:RegisterForClicks("AnyDown")
+nav:SetScript("OnClick", function(_, button)
+	if button == "Close" then CloseLurePicker(); return end
+	Select(selected + ((button == "Prev") and -1 or 1))
+end)
+
+function DF.OpenLurePicker()
+	if InCombatLockdown() or #lureList == 0 then return end
+	selected = 1
+	picker:Show()
+	DF.RefreshLurePicker()
+	ClearOverrideBindings(pickerOwner)
+	for _, k in ipairs({ "PADDLEFT", "PADDUP", "LEFT", "UP" }) do
+		SetOverrideBindingClick(pickerOwner, true, k, "GamepadFishingLureNav", "Prev")
+	end
+	for _, k in ipairs({ "PADDRIGHT", "PADDDOWN", "RIGHT", "DOWN" }) do
+		SetOverrideBindingClick(pickerOwner, true, k, "GamepadFishingLureNav", "Next")
+	end
+	for _, k in ipairs({ "PAD2", "ESCAPE" }) do
+		SetOverrideBindingClick(pickerOwner, true, k, "GamepadFishingLureNav", "Close")
+	end
+	Select(1)
 end
 
 ---------------------------------------------------------------------------
@@ -524,7 +695,7 @@ local function MacroText(which, b)
 		icon = ItemIcon(currentLure or 6533) or "INV_Misc_Orb_03"
 	end
 	-- Lure: the slot macro applies it itself while you're fishing.
-	if which == "lureKey" and PoleEquipped() and currentLure then
+	if which == "lureKey" and PoleEquipped() and currentLure and not ChoosingLure() then
 		click = "/use [nocombat] item:" .. currentLure .. "\n/use [nocombat] " .. MH .. "\n" .. click
 	end
 	return show and ("#showtooltip " .. show .. "\n" .. click) or click, icon
@@ -858,6 +1029,7 @@ local function OnEquipmentChanged()
 		EnterFishingSettings()
 	else
 		LeaveFishingSettings()
+		CloseLurePicker()
 		reeling = false
 		if pendingOH then
 			local oh = pendingOH
@@ -931,6 +1103,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		-- Fires just before combat locks bindings: hand everything back now.
 		inCombat = true
+		CloseLurePicker()
 		DF.ApplyKeys()
 		if DB.combatSwap and PoleEquipped() and (CDB.mh or CDB.oh) then
 			DF.TogglePole()
@@ -1126,6 +1299,9 @@ local function BuildSettings()
 	Picker("lureKey", "Lure button:",
 		"Puts the best lure in your bags on your pole. Only while your pole is equipped.")
 
+	Check("Choose the lure from a list",
+		"When you carry more than one kind of lure, the lure button opens a list. Otherwise it uses the strongest.",
+		"lureChoose", function() DF.SyncSlots() end)
 	Check("Cast and reel in with X",
 		"While your pole is equipped and you're out of combat, X casts and then reels in. Otherwise X works as usual.",
 		"fishOnX", function() DF.Refresh() end)

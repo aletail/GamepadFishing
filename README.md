@@ -6,7 +6,7 @@ Controller fishing for **WoW Forever**. A few buttons, nothing else.
 
 - **Pole button:** equips your fishing pole. Press it again to put your weapons back.
 - **X:** while your pole is equipped, press to cast, press again to reel in. Otherwise X works as usual.
-- **Lure button:** puts the best lure in your bags on your pole.
+- **Lure button:** opens a small list of the lures in your bags; pick one and it goes on your pole. With only one kind of lure, it's applied right away.
 
 Its few settings live in the game's own Options window.
 
@@ -30,6 +30,7 @@ Its few settings live in the game's own Options window.
 ## Settings
 
 - **Pole button** and **Lure button**: click, then press a button (holding a trigger for its layer). **Clear** puts the slot back the way it was.
+- **Choose the lure from a list** (on by default): the lure button opens a small window. The d-pad picks a lure, A applies it and B closes (mouse clicks work too). Turn it off to always use the strongest lure.
 - **Cast and reel in with X** (on by default): turn it off and X never fishes.
 - **Auto loot while fishing** (on by default): catches go straight to your bags while your pole is equipped.
 - **Louder bobber splash** (on by default): changes your volumes while your pole is equipped, so you hear the bite. Three sliders set the levels: sound effects (100% by default), music and ambience (0% by default). Your own volumes come back when the pole comes off.
@@ -49,7 +50,7 @@ Its few settings live in the game's own Options window.
 - If you're using an off hand, you need **one free bag slot** to equip the pole. Gamepad Fishing tells you if you don't have one.
 - Your weapons are remembered per character, including across a `/reload`.
 - If you have more than one pole, Gamepad Fishing uses the one you used last.
-- The lure button uses the strongest lure in your bags: Aquadynamic Fish Attractor, then Bright Baubles or Flesh Eating Worm, then Nightcrawlers or Aquadynamic Fish Lens, then Shiny Bauble.
+- Lures it knows, strongest first: Aquadynamic Fish Attractor, Bright Baubles, Flesh Eating Worm, Nightcrawlers, Aquadynamic Fish Lens and Shiny Bauble.
 - The pole button works in combat too, if you'd rather swap back yourself.
 
 ## Reporting bugs
