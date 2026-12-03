@@ -472,9 +472,30 @@ local function OrigName(o)
 	end
 end
 
+local function LinkName(link)
+	return link and link:match("%[(.-)%]")
+end
+
+-- The pole slot uses the game's own /equip commands. Out of combat this
+-- macro is rewritten whenever your gear or bags change.
+local function PoleMacro(click)
+	local lines = {}
+	if PoleEquipped() then
+		local mh, oh = LinkName(CDB.mh), LinkName(CDB.oh)
+		if mh then lines[#lines + 1] = "/equipslot " .. MH .. " " .. mh end
+		if oh then lines[#lines + 1] = "/equipslot " .. OH .. " " .. oh end
+	else
+		local pole = LinkName(FindPole())
+		if pole then lines[#lines + 1] = "/equipslot " .. MH .. " " .. pole end
+	end
+	-- Nothing to equip: the button explains why.
+	if #lines == 0 then return click end
+	return table.concat(lines, "\n")
+end
+
 local function MacroText(which, b)
 	local click = "/click " .. BUTTON[which] .. " LeftButton" .. (Phase() and " true" or "")
-	if which == "poleKey" then return click, nil end
+	if which == "poleKey" then return PoleMacro(click), nil end
 	local orig = OrigName(b.orig)
 	local fishingShow = (which == "castKey") and FISHING or (currentLure and ("item:" .. currentLure))
 	local show
@@ -817,14 +838,14 @@ local function OnEquipmentChanged()
 	else
 		LeaveFishingSettings()
 		reeling = false
-		CDB.mh = nil
 		if pendingOH then
 			local oh = pendingOH
 			pendingOH = nil
 			C_Timer.After(0.2, function() EquipItemByName(oh, OH) end)
-		else
-			CDB.oh = nil
 		end
+		-- Your weapons right now are the ones the pole button puts back later.
+		CDB.mh = GetInventoryItemLink("player", MH)
+		CDB.oh = GetInventoryItemLink("player", OH)
 	end
 	DF.Refresh()
 end
@@ -867,7 +888,13 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 		inCombat = InCombatLockdown()
 		reeling = IsFishingChannel()
 		-- Settings left over from a crash or a /reload while fishing.
-		if PoleEquipped() then EnterFishingSettings() else LeaveFishingSettings() end
+		if PoleEquipped() then
+			EnterFishingSettings()
+		else
+			LeaveFishingSettings()
+			CDB.mh = GetInventoryItemLink("player", MH)
+			CDB.oh = GetInventoryItemLink("player", OH)
+		end
 		DF.UpdateLure()
 		DF.Refresh()
 		-- The gamepad bar finishes setting up a moment after login.
@@ -906,9 +933,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 		end
 
 	elseif event == "BAG_UPDATE_DELAYED" then
-		local before = currentLure
 		DF.UpdateLure()
-		if currentLure ~= before or not CDB.pole then DF.SyncSlots() end
+		DF.SyncSlots()  -- the pole or lure may have moved in or out of your bags
 
 	elseif event == "CVAR_UPDATE" then
 		DF.Refresh()
@@ -944,6 +970,11 @@ local function ShowDebug()
 	lines[#lines + 1] = "Trigger reading works: " .. tostring(pcall(C_GamePad.GetActiveDeviceID)) .. "   held now: " .. tostring(layer)
 	lines[#lines + 1] = "Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
 		.. "   In combat: " .. tostring(inCombat) .. "   Secure 'fishing': " .. tostring(castBtn:GetAttribute("fishing"))
+	do
+		local idx = GetMacroIndexByName(MACRO.poleKey)
+		local body = idx and idx > 0 and select(3, GetMacroInfo(idx))
+		lines[#lines + 1] = "Pole macro: " .. (body and body:gsub("\n", " | ") or "none")
+	end
 	lines[#lines + 1] = "Main hand: " .. tostring(GetInventoryItemLink("player", MH))
 	lines[#lines + 1] = "Off hand: " .. tostring(GetInventoryItemLink("player", OH))
 	lines[#lines + 1] = "Saved weapons: " .. tostring(CDB.mh) .. " / " .. tostring(CDB.oh)
