@@ -363,7 +363,7 @@ end
 DF.ChoosingLure = ChoosingLure
 
 local picker = CreateFrame("Frame", "GamepadFishingLurePicker", UIParent, "BackdropTemplate")
-picker:SetSize(220, 110)
+picker:SetSize(280, 150)
 picker:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 260)
 picker:SetFrameStrata("DIALOG")
 picker:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -372,14 +372,15 @@ picker:SetBackdropBorderColor(0.3, 0.7, 1, 1)
 picker:Hide()
 
 local pickerTitle = picker:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-pickerTitle:SetPoint("TOP", 0, -8)
+pickerTitle:SetPoint("TOP", 0, -10)
 pickerTitle:SetText("Choose a lure")
 
-local pickerName = picker:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-pickerName:SetPoint("BOTTOM", 0, 24)
+-- Layout, top to bottom: title, icons (with bonus under each), lure name, hint.
+local pickerName = picker:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+pickerName:SetPoint("TOP", 0, -98)
 
 local pickerHint = picker:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-pickerHint:SetPoint("BOTTOM", 0, 8)
+pickerHint:SetPoint("BOTTOM", 0, 10)
 pickerHint:SetText("D-pad: choose    " .. GetBindingText("PAD1") .. ": apply    " .. GetBindingText("PAD2") .. ": close")
 
 local rows = {}
@@ -410,7 +411,7 @@ local function Row(i)
 	r.count = r:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
 	r.count:SetPoint("BOTTOMRIGHT", -2, 2)
 	r.bonus = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.bonus:SetPoint("TOP", r, "BOTTOM", 0, -2)
+	r.bonus:SetPoint("TOP", r, "BOTTOM", 0, -4)
 	r.ring = r:CreateTexture(nil, "OVERLAY")
 	r.ring:SetPoint("TOPLEFT", -3, 3)
 	r.ring:SetPoint("BOTTOMRIGHT", 3, -3)
@@ -444,14 +445,14 @@ function DF.RefreshLurePicker()
 	if #lureList == 0 then CloseLurePicker(); return end
 	if selected > #lureList then selected = 1 end
 	local phase = Phase()
-	local w = #lureList * 48 - 8
-	picker:SetWidth(math.max(220, w + 32))
+	local w = #lureList * 52 - 12
+	picker:SetWidth(math.max(280, w + 40, pickerHint:GetStringWidth() + 30, pickerName:GetStringWidth() + 30))
 	for i, r in ipairs(rows) do if i > #lureList then r:Hide() end end
 	for i, l in ipairs(lureList) do
 		local r = Row(i)
 		r.index = i
 		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", picker, "TOP", -w / 2 + (i - 1) * 48, -28)
+		r:SetPoint("TOPLEFT", picker, "TOP", -w / 2 + (i - 1) * 52, -34)
 		r:SetAttribute("macrotext", "/use item:" .. l.id .. "\n/use " .. MH)
 		r:SetAttribute("pressphase", phase)
 		r.icon:SetTexture(ItemIcon(l.id))
