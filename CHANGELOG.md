@@ -1,13 +1,13 @@
 # Changelog
 
-## 1.0.0
+## 1.0.0 (2026-12-02)
 
 First release.
 
 - Pole button: equips your fishing pole and remembers your weapons; press again to put them back (main hand, then off hand).
 - X casts and reels in while your pole is equipped and you're out of combat; otherwise X works as usual. Can be turned off.
-- Settings under Options → AddOns → Gamepad Fishing (or `/gfish`): pick both buttons with your controller, auto loot while fishing, louder bobber splash (with volume sliders), and put your weapons back when combat starts.
-- While the pole is equipped, auto loot and the louder splash (if on) are turned on, and put back afterwards. Soft targeting is left to WoW Forever's gamepad UI.
 - Lure button: opens a small list of your lures (d-pad to pick, A to apply, B to close), or applies the strongest one if you turn the list off.
-- D-pad and face buttons go into that slot of the gamepad bar, on any LT/RT layer, with the bar's own icons. Other buttons get a plain binding.
-- `/gfish debug` for bug reports.
+- Pole and lure buttons go into the gamepad bar slot you press, on any LT/RT layer. Bumpers, stick clicks and keyboard keys get a plain binding.
+- Auto loot while fishing, louder bobber splash (with volume sliders), and weapons back on when combat starts.
+- Settings under Options → AddOns → Gamepad Fishing (or `/gfish`), plus a minimap addon menu entry.
+- `/gfish reset` undoes every change; `/gfish debug` for bug reports.

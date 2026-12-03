@@ -805,6 +805,9 @@ function DF.SyncSlots()
 			SetOffAttrs(which, b.orig)
 		else
 			SetOffAttrs(which, nil)
+			-- Not on the bar: don't leave our macro lying around.
+			local idx = GetMacroIndexByName(MACRO[which])
+			if idx and idx > 0 then DeleteMacro(idx) end
 		end
 	end
 end
@@ -922,6 +925,34 @@ local function StopPick()
 	RefreshPanel()
 end
 DF.StopPick = StopPick
+
+-- Undo everything: slots back, macros deleted, settings restored, X off.
+function DF.Reset()
+	if InCombatLockdown() then Print("Can't reset in combat."); return end
+	if DF.CloseLurePicker then DF.CloseLurePicker() end
+	for _, which in ipairs(KEYS) do RestoreSlot(which) end
+	wipe(CDB.buttons)
+	DB.fishOnX = false
+	for _, which in ipairs(KEYS) do
+		local idx = GetMacroIndexByName(MACRO[which])
+		if idx and idx > 0 then DeleteMacro(idx) end
+	end
+	LeaveFishingSettings()
+	ClearOverrideBindings(keyOwner)
+	DF.Refresh()
+	RefreshPanel()
+	Print("Reset: your bars are back the way they were, and X no longer fishes. Turn it back on in /gfish.")
+end
+
+StaticPopupDialogs["GAMEPADFISHING_RESET"] = {
+	text = "Reset Gamepad Fishing?\n\nYour bar slots go back the way they were, its macros are deleted, and X stops fishing.",
+	button1 = "Reset",
+	button2 = "Cancel",
+	OnAccept = function() DF.Reset() end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+}
 
 function DF.ClearButton(which)
 	if InCombatLockdown() then Print("Can't change buttons in combat."); return end
@@ -1451,6 +1482,16 @@ local function BuildSettings()
 		"If something attacks you while you're fishing, your weapons go back on automatically.",
 		"combatSwap")
 
+	local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	reset:SetSize(200, 24)
+	reset:SetPoint("TOPLEFT", 16, y - 8)
+	reset:SetText("Reset Gamepad Fishing...")
+	reset:SetScript("OnClick", function() StaticPopup_Show("GAMEPADFISHING_RESET") end)
+	local resetTip = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	resetTip:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+	resetTip:SetText("Puts your bar slots back and turns fishing on X off.")
+	y = y - 36
+
 	local help = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	help:SetPoint("TOPLEFT", 16, y - 16)
 	help:SetWidth(580)
@@ -1458,7 +1499,7 @@ local function BuildSettings()
 	help:SetText("D-pad and face buttons go into that slot of your gamepad bar (hold LT or RT while you press "
 		.. "to use that layer). X and the lure slot do what they did before whenever you aren't fishing. "
 		.. "Pick an empty slot for the pole button: whatever is there gets replaced until you clear it.\n\n"
-		.. "Slash commands: /gfish (this page), /gfish pole, /gfish lure, /gfish debug")
+		.. "Slash commands: /gfish (this page), /gfish pole, /gfish lure, /gfish reset, /gfish debug")
 
 	local warn = panel:CreateFontString(nil, "ARTWORK", "GameFontRedSmall")
 	warn:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 0, -10)
@@ -1491,12 +1532,37 @@ SlashCmdList.GAMEPADFISHING = function(msg)
 		local which = cmd .. "Key"
 		if InCombatLockdown() then Print("Can't change buttons in combat."); return end
 		DF.StartPick(which)
+	elseif cmd == "reset" then
+		StaticPopup_Show("GAMEPADFISHING_RESET")
 	elseif cmd == "debug" then
 		local ok, err = pcall(ShowDebug)
 		if not ok then Print("Debug failed: " .. tostring(err)) end
 	else
 		OpenSettings()
 	end
+end
+
+-- Minimap addon menu entry (see the .toc): opens the settings page.
+function GamepadFishing_OnAddonCompartmentClick()
+	OpenSettings()
+end
+
+function GamepadFishing_OnAddonCompartmentEnter(_, menuButton)
+	GameTooltip:SetOwner(menuButton, "ANCHOR_LEFT")
+	GameTooltip:SetText("Gamepad Fishing")
+	if CDB then
+		GameTooltip:AddLine(PoleEquipped() and "|cff33ff33Fishing|r" or "|cff999999Not fishing|r", 1, 1, 1)
+		for _, which in ipairs(KEYS) do
+			local b = CDB.buttons[which]
+			if b then GameTooltip:AddDoubleLine(LABEL[which], ButtonText(b), 0.8, 0.8, 0.8, 1, 1, 1) end
+		end
+	end
+	GameTooltip:AddLine("Click to open settings.", 0.8, 0.8, 0.8)
+	GameTooltip:Show()
+end
+
+function GamepadFishing_OnAddonCompartmentLeave()
+	GameTooltip:Hide()
 end
 
 -- The panel needs the saved settings, so build it once they're loaded.

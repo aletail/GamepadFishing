@@ -1,9 +1,12 @@
 ## Interface: 16001
 ## Title: Gamepad Fishing
-## Notes: Controller fishing: one button equips your pole (and puts your weapons back), one button casts and reels in.
+## Notes: Controller fishing for WoW Forever's gamepad UI: one button swaps your pole and weapons, X casts and reels in, and a lure button picks your lure.
 ## Author: aletail
 ## Version: @project-version@
 ## IconTexture: Interface\Icons\Trade_Fishing
+## AddonCompartmentFunc: GamepadFishing_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: GamepadFishing_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: GamepadFishing_OnAddonCompartmentLeave
 ## SavedVariables: GamepadFishingDB
 ## SavedVariablesPerCharacter: GamepadFishingCharDB
 
