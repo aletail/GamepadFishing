@@ -502,27 +502,34 @@ local function BarButtonSized(f)
 	return w and h and w >= 8 and h >= 8 and w <= 100 and h <= 100
 end
 
-local function ScanBar()
+-- Walking every frame is slow, so it's done at most every few seconds
+-- (or right away when you pick a button).
+local lastScan, scanCount, scanMs = 0, 0, 0
+local function ScanBar(force)
+	if not force and GetTime() - lastScan < 5 then return end
+	lastScan = GetTime()
+	scanCount = scanCount + 1
+	local t0 = debugprofilestop()
 	wipe(barCache)
 	wipe(barAll)
 	local groups = {}
+	local getName = UIParent.GetName
 	local f = EnumerateFrames()
 	while f do
-		pcall(function()
-			local name = f:GetName()
-			if name and name:match("^GamepadMainActionBarFrame.*ActionButton%d+$") then
-				barAll[#barAll + 1] = f
-			end
-			local n = name and name:match("^GamepadMainActionBarFrame.*TopBarActionButton(%d+)$")
+		local ok, name = pcall(getName, f)
+		if ok and name and name:find("^GamepadMainActionBarFrame") and name:find("ActionButton%d+$") then
+			barAll[#barAll + 1] = f
+			local n = name:match("TopBarActionButton(%d+)$")
 			if n and BarButtonSized(f) then
 				local g = math.floor((tonumber(n) - 1) / 4) + 1
 				groups[g] = groups[g] or {}
 				local x, y = f:GetCenter()
 				if x and y then table.insert(groups[g], { f = f, x = x, y = y }) end
 			end
-		end)
+		end
 		f = EnumerateFrames(f)
 	end
+	scanMs = debugprofilestop() - t0
 	local list = {}
 	for _, g in pairs(groups) do
 		if #g >= 2 then
@@ -828,6 +835,8 @@ local function AutoCast()
 	if HeldLayer() then return end  -- read X's normal-layer slot only
 	local f = BarButtonFor(FISH_KEY)
 	local slot = f and FrameAction(f)
+	-- Bar not readable right now (hidden, or not rescanned yet): keep what we have.
+	if not slot and cur then return end
 	local want = slot and { slot = slot, key = FISH_KEY } or { key = FISH_KEY }
 	if slot then
 		for _, other in ipairs(KEYS) do
@@ -848,11 +857,25 @@ local function AutoCast()
 end
 
 -- Everything that depends on fishing / combat / bags.
+local refreshMs = 0
 function DF.Refresh()
+	local t0 = debugprofilestop()
 	AutoCast()
 	UpdateSecureState()
 	DF.SyncSlots()
 	DF.ApplyKeys()
+	refreshMs = debugprofilestop() - t0
+end
+
+-- A pole swap fires a burst of gear and bag events: refresh once after it.
+local refreshQueued = false
+function DF.QueueRefresh()
+	if refreshQueued then return end
+	refreshQueued = true
+	C_Timer.After(0.2, function()
+		refreshQueued = false
+		DF.Refresh()
+	end)
 end
 
 ---------------------------------------------------------------------------
@@ -999,7 +1022,7 @@ function DF.StartPick(which)
 	if InCombatLockdown() then Print("Can't change buttons in combat."); return end
 	picking = which
 	pickStart = GetTime()
-	ScanBar()
+	ScanBar(true)
 	wipe(wasPushed)
 	for _, f in ipairs(barAll) do
 		if f.GetButtonState and f:GetButtonState() == "PUSHED" then wasPushed[f] = true end
@@ -1040,7 +1063,8 @@ local function OnEquipmentChanged()
 		CDB.mh = GetInventoryItemLink("player", MH)
 		CDB.oh = GetInventoryItemLink("player", OH)
 	end
-	DF.Refresh()
+	DF.ApplyKeys()  -- fishing keys on/off right away
+	DF.QueueRefresh()
 end
 
 local function IsFishingChannel()
@@ -1128,7 +1152,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 
 	elseif event == "BAG_UPDATE_DELAYED" then
 		DF.UpdateLure()
-		DF.SyncSlots()  -- the pole or lure may have moved in or out of your bags
+		DF.QueueRefresh()  -- the pole or lure may have moved in or out of your bags
 
 	elseif event == "CVAR_UPDATE" then
 		DF.Refresh()
@@ -1161,6 +1185,7 @@ local function ShowDebug()
 		lines[#lines + 1] = line
 	end
 	local layer = HeldLayer()
+	lines[#lines + 1] = string.format("Timing: last refresh %.1f ms, bar scans %d (last %.1f ms)", refreshMs, scanCount, scanMs)
 	lines[#lines + 1] = "Trigger reading works: " .. tostring(pcall(C_GamePad.GetActiveDeviceID)) .. "   held now: " .. tostring(layer)
 	lines[#lines + 1] = "Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
 		.. "   In combat: " .. tostring(inCombat) .. "   Secure 'fishing': " .. tostring(castBtn:GetAttribute("fishing"))
@@ -1188,7 +1213,7 @@ local function ShowDebug()
 	lines[#lines + 1] = "Trigger modifiers: shift=" .. tostring(GetCVar("GamePadEmulateShift")) .. " ctrl="
 		.. tostring(GetCVar("GamePadEmulateCtrl")) .. " alt=" .. tostring(GetCVar("GamePadEmulateAlt"))
 	do
-		ScanBar()
+		ScanBar(true)
 		local out = {}
 		for base in pairs(SIDE) do
 			local f = barCache[base]
