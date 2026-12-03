@@ -17,7 +17,7 @@ Its few settings live in the game's own Options window.
 - **The pole slot** shows your pole, or your weapon while you're fishing. It replaces what was in that slot until you clear it, so pick an empty one.
 - **Reeling in** uses the game's own *Interact with Target* with soft targeting, which picks up your bobber without the mouse.
 - **Other buttons** (bumpers, stick clicks, keyboard keys) get a plain binding instead.
-- While your pole is equipped, Gamepad Fishing turns on **soft-target interact** (and, if you leave them on, **auto loot** and the **louder splash**). When the pole comes off, every setting goes back the way you had it.
+- While your pole is equipped, Gamepad Fishing turns on **auto loot** and the **louder splash** (if you leave them on). When the pole comes off, those settings go back the way you had them. Soft targeting is left to WoW Forever's gamepad UI.
 - Your slots are put back when you log out, so turning the addon off leaves your bars as they were.
 
 ## Setup

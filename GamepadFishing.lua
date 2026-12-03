@@ -137,9 +137,12 @@ end
 ---------------------------------------------------------------------------
 -- Game settings used while fishing (put back when the pole comes off)
 ---------------------------------------------------------------------------
+-- Soft targeting is left alone: WoW Forever's gamepad UI manages it (and
+-- changing it there costs a long hitch).
 local function EnterFishingSettings()
 	if CDB.saved then return end
-	local want = { SoftTargetInteract = "3" }  -- lets Interact find your bobber
+	local t0 = debugprofilestop()
+	local want = {}
 	if DB.autoLoot then want.autoLootDefault = "1" end
 	if DB.loudSplash then
 		want.Sound_SFXVolume = tostring(DB.sfxLevel)
@@ -154,12 +157,15 @@ local function EnterFishingSettings()
 			SetCVar(k, v)
 		end
 	end
+	if DF.LogTime then DF.LogTime("settings on", debugprofilestop() - t0) end
 end
 
 local function LeaveFishingSettings()
 	if not CDB.saved then return end
+	local t0 = debugprofilestop()
 	for k, v in pairs(CDB.saved) do SetCVar(k, v) end
 	CDB.saved = nil
+	if DF.LogTime then DF.LogTime("settings off", debugprofilestop() - t0) end
 end
 
 -- A setting changed while you're fishing: apply it now.
@@ -1089,6 +1095,7 @@ local OnEvent
 -- How long Gamepad Fishing spends on each event (shown in /gfish debug).
 local eventLog = {}
 function DF.LogTime(what, ms)
+	if ms < 1 then return end
 	table.insert(eventLog, 1, string.format("%s %.0fms", what, ms))
 	eventLog[9] = nil
 end
@@ -1226,11 +1233,11 @@ local function ShowDebug()
 		end)
 	end
 	Add(function()
-		return "Main hand: " .. tostring(GetInventoryItemLink("player", MH)) .. "   Off hand: " .. tostring(GetInventoryItemLink("player", OH))
+		return "Main hand: " .. tostring((GetInventoryItemLink("player", MH))) .. "   Off hand: " .. tostring((GetInventoryItemLink("player", OH)))
 	end)
 	Add(function() return "Saved weapons: " .. tostring(CDB.mh) .. " / " .. tostring(CDB.oh) end)
 	Add(function()
-		return "Pole in bags: " .. tostring(FindPole()) .. "   Free bag slots: " .. tostring(FreeBagSlots())
+		return "Pole in bags: " .. tostring((FindPole())) .. "   Free bag slots: " .. tostring(FreeBagSlots())
 			.. "   Lures: " .. tostring(#lureList) .. " kinds, best " .. tostring(currentLure)
 	end)
 	Add(function()
