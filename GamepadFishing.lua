@@ -323,7 +323,8 @@ local SIDE = {
 	PAD3 = { "face", "left" }, PAD2 = { "face", "right" },
 }
 
-local barCache = {}
+local barCache = {}  -- [base key] = the d-pad / face button frame
+local barAll = {}    -- every action button on the gamepad bar (all layers it shows)
 
 local function BarButtonSized(f)
 	if not (f and f.IsVisible and f:IsVisible()) then return false end
@@ -333,11 +334,15 @@ end
 
 local function ScanBar()
 	wipe(barCache)
+	wipe(barAll)
 	local groups = {}
 	local f = EnumerateFrames()
 	while f do
 		pcall(function()
 			local name = f:GetName()
+			if name and name:match("^GamepadMainActionBarFrame.*ActionButton%d+$") then
+				barAll[#barAll + 1] = f
+			end
 			local n = name and name:match("^GamepadMainActionBarFrame.*TopBarActionButton(%d+)$")
 			if n and BarButtonSized(f) then
 				local g = math.floor((tonumber(n) - 1) / 4) + 1
@@ -410,6 +415,10 @@ end
 
 local function ButtonText(b)
 	if not b then return "not set" end
+	if b.slot and not b.key then
+		local layer = b.layer and (b.layer:gsub("LT", GetBindingText("PADLTRIGGER")):gsub("RT", GetBindingText("PADRTRIGGER")) .. " layer, ") or ""
+		return layer .. "bar slot " .. b.slot
+	end
 	if b.slot then
 		if b.layer then
 			local layer = b.layer:gsub("LT", GetBindingText("PADLTRIGGER")):gsub("RT", GetBindingText("PADRTRIGGER"))
@@ -737,17 +746,26 @@ end
 -- Watching the gamepad bar while picking: the first bar button pressed wins.
 local watcher = CreateFrame("Frame")
 watcher:Hide()
-local function BarPressed(f)
-	if not picking or GetTime() - pickStart < 0.3 then return end
-	local slot = FrameAction(f)
+-- A bar slot was pressed while picking (any layer).
+local function SlotPicked(slot, f)
+	if not picking or not slot or GetTime() - pickStart < 0.3 then return end
+	-- Which d-pad / face button it is, if we can tell (for the label).
 	local base
-	for k, bf in pairs(barCache) do if bf == f then base = k end end
-	if not (slot and base) then return end
+	for k, bf in pairs(barCache) do
+		if bf == f or (not f and FrameAction(bf) == slot) then base = k end
+	end
 	local which, layer = picking, HeldLayer()
 	StopPick()
 	watcher:Hide()
 	AssignSlot(which, slot, base, layer)
 end
+local function BarPressed(f)
+	SlotPicked(FrameAction(f), f)
+end
+-- Whatever the gamepad bar does on a layer, pressing a slot ends in UseAction.
+hooksecurefunc("UseAction", function(slot)
+	if picking and type(slot) == "number" then SlotPicked(slot, nil) end
+end)
 local hooked, wasPushed = {}, {}
 watcher:SetScript("OnUpdate", function()
 	if not picking then watcher:Hide(); return end
@@ -757,7 +775,7 @@ watcher:SetScript("OnUpdate", function()
 		watcher:Hide()
 		return
 	end
-	for _, f in pairs(barCache) do
+	for _, f in ipairs(barAll) do
 		if f and not hooked[f] then
 			hooked[f] = true
 			f:HookScript("OnClick", function(self) BarPressed(self) end)
@@ -809,7 +827,7 @@ function DF.StartPick(which)
 	pickStart = GetTime()
 	ScanBar()
 	wipe(wasPushed)
-	for _, f in pairs(barCache) do
+	for _, f in ipairs(barAll) do
 		if f.GetButtonState and f:GetButtonState() == "PUSHED" then wasPushed[f] = true end
 	end
 	-- Close the settings window so the press reaches the gamepad bar.
@@ -998,7 +1016,7 @@ local function ShowDebug()
 			out[#out + 1] = base .. "=" .. tostring(f and FrameAction(f))
 		end
 		table.sort(out)
-		lines[#lines + 1] = "Bar slots now: " .. table.concat(out, " ")
+		lines[#lines + 1] = "Bar slots now: " .. table.concat(out, " ") .. "   (bar action buttons found: " .. #barAll .. ")"
 	end
 
 	if not debugFrame then
