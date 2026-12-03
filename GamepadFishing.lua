@@ -865,6 +865,7 @@ function DF.Refresh()
 	DF.SyncSlots()
 	DF.ApplyKeys()
 	refreshMs = debugprofilestop() - t0
+	if refreshMs >= 1 and DF.LogTime then DF.LogTime("refresh", refreshMs) end
 end
 
 -- A pole swap fires a burst of gear and bag events: refresh once after it.
@@ -1084,7 +1085,24 @@ ev:RegisterEvent("BAG_UPDATE_DELAYED")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 
-ev:SetScript("OnEvent", function(_, event, arg1)
+local OnEvent
+-- How long Gamepad Fishing spends on each event (shown in /gfish debug).
+local eventLog = {}
+function DF.LogTime(what, ms)
+	table.insert(eventLog, 1, string.format("%s %.0fms", what, ms))
+	eventLog[9] = nil
+end
+ev:SetScript("OnEvent", function(self, event, ...)
+	local t0 = debugprofilestop()
+	OnEvent(self, event, ...)
+	local ms = debugprofilestop() - t0
+	if ms >= 1 then
+		table.insert(eventLog, 1, string.format("%s %.0fms", event, ms))
+		eventLog[9] = nil
+	end
+end)
+
+OnEvent = function(_, event, arg1)
 	if event == "ADDON_LOADED" then
 		if arg1 ~= ADDON then return end
 		GamepadFishingDB = GamepadFishingDB or {}
@@ -1155,64 +1173,82 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 		DF.QueueRefresh()  -- the pole or lure may have moved in or out of your bags
 
 	elseif event == "CVAR_UPDATE" then
-		DF.Refresh()
+		-- Only "cast on key down" changes our macros (our own volume and
+		-- loot changes fire this too, so don't refresh for every CVar).
+		if arg1 and tostring(arg1):lower():find("actionbuttonusekeydown") then DF.QueueRefresh() end
 	end
-end)
+end
 
 ---------------------------------------------------------------------------
 -- /gfish debug: everything useful for a bug report, in a box you can copy.
 ---------------------------------------------------------------------------
 local debugFrame
 local function ShowDebug()
-	local version, build, _, iface = GetBuildInfo()
-	local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-	local lines = {
-		"Gamepad Fishing " .. tostring(meta and meta(ADDON, "Version")),
-		"Client: " .. tostring(version) .. " (" .. tostring(build) .. "), interface " .. tostring(iface),
-		"Fishing spell: " .. tostring(FISHING),
-	}
+	local lines = {}
+	local function Add(fn)
+		local ok, text = pcall(fn)
+		lines[#lines + 1] = ok and tostring(text) or ("(error: " .. tostring(text) .. ")")
+	end
+	Add(function()
+		local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+		local version, build, _, iface = GetBuildInfo()
+		return "Gamepad Fishing " .. tostring(meta and meta(ADDON, "Version")) .. "   Client: " .. tostring(version)
+			.. " (" .. tostring(build) .. "), interface " .. tostring(iface) .. "   Fishing spell: " .. tostring(FISHING)
+	end)
+	Add(function()
+		return string.format("Timing: last refresh %.1f ms, bar scans %d (last %.1f ms)", refreshMs, scanCount, scanMs)
+	end)
+	Add(function() return "Slow moments (newest first): " .. (#eventLog > 0 and table.concat(eventLog, ", ") or "none") end)
 	for _, which in ipairs(KEYS) do
-		local b = CDB.buttons[which]
-		local line = LABEL[which] .. ": " .. ButtonText(b)
-		if b and b.slot then
-			local f = BarButtonFor(b.key)
-			line = line .. string.format(" | slot %d (holds ours: %s) | bar button %s (shows slot %s) | before: %s %s",
-				b.slot, tostring(HoldsOurs(b.slot, which)), f and (f:GetName() or "?") or "not found",
-				tostring(f and FrameAction(f)), tostring(b.orig and b.orig.kind), tostring(b.orig and (b.orig.name or b.orig.id)))
-		elseif b then
-			line = line .. " | plain binding " .. tostring(b.key)
-		end
-		lines[#lines + 1] = line
+		Add(function()
+			local b = CDB.buttons[which]
+			local line = LABEL[which] .. ": " .. ButtonText(b)
+			if b and b.slot then
+				local f = b.key and BarButtonFor(b.key)
+				line = line .. " | slot " .. b.slot .. " (holds ours: " .. tostring(HoldsOurs(b.slot, which)) .. ")"
+					.. " | bar button " .. (f and (f:GetName() or "?") or "n/a")
+					.. " | before: " .. tostring(b.orig and b.orig.kind) .. " " .. tostring(b.orig and (b.orig.name or b.orig.id))
+			elseif b then
+				line = line .. " | plain binding " .. tostring(b.key)
+			end
+			return line
+		end)
 	end
-	local layer = HeldLayer()
-	lines[#lines + 1] = string.format("Timing: last refresh %.1f ms, bar scans %d (last %.1f ms)", refreshMs, scanCount, scanMs)
-	lines[#lines + 1] = "Trigger reading works: " .. tostring(pcall(C_GamePad.GetActiveDeviceID)) .. "   held now: " .. tostring(layer)
-	lines[#lines + 1] = "Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
-		.. "   In combat: " .. tostring(inCombat) .. "   Secure 'fishing': " .. tostring(castBtn:GetAttribute("fishing"))
-	do
-		local idx = GetMacroIndexByName(MACRO.poleKey)
-		local body = idx and idx > 0 and select(3, GetMacroInfo(idx))
-		lines[#lines + 1] = "Pole macro: " .. (body and body:gsub("\n", " | ") or "none")
-		idx = GetMacroIndexByName(MACRO.lureKey)
-		body = idx and idx > 0 and select(3, GetMacroInfo(idx))
-		lines[#lines + 1] = "Lure macro: " .. (body and body:gsub("\n", " | ") or "none")
+	Add(function()
+		return "Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
+			.. "   In combat: " .. tostring(inCombat) .. "   Secure 'fishing': " .. tostring(castBtn:GetAttribute("fishing"))
+	end)
+	for _, which in ipairs({ "poleKey", "castKey", "lureKey" }) do
+		Add(function()
+			local idx = GetMacroIndexByName(MACRO[which])
+			local body = idx and idx > 0 and select(3, GetMacroInfo(idx))
+			return MACRO[which] .. " macro: " .. (body and (body:gsub("\n", " | ")) or "none")
+		end)
 	end
-	lines[#lines + 1] = "Main hand: " .. tostring(GetInventoryItemLink("player", MH))
-	lines[#lines + 1] = "Off hand: " .. tostring(GetInventoryItemLink("player", OH))
-	lines[#lines + 1] = "Saved weapons: " .. tostring(CDB.mh) .. " / " .. tostring(CDB.oh)
-	lines[#lines + 1] = "Pole in bags: " .. tostring(FindPole()) .. "   Free bag slots: " .. FreeBagSlots()
-	lines[#lines + 1] = "Lure in bags: " .. tostring(currentLure)
-	lines[#lines + 1] = "Auto loot: " .. tostring(DB.autoLoot) .. "   Louder splash: " .. tostring(DB.loudSplash)
-		.. "   Weapons back in combat: " .. tostring(DB.combatSwap)
-	lines[#lines + 1] = "SoftTargetInteract: " .. tostring(GetCVar("SoftTargetInteract"))
-		.. "   autoLootDefault: " .. tostring(GetCVar("autoLootDefault"))
-		.. "   ActionButtonUseKeyDown: " .. tostring(GetCVar("ActionButtonUseKeyDown"))
-	lines[#lines + 1] = "Volumes: sfx " .. tostring(GetCVar("Sound_SFXVolume")) .. "  music "
-		.. tostring(GetCVar("Sound_MusicVolume")) .. "  ambience " .. tostring(GetCVar("Sound_AmbienceVolume"))
-	lines[#lines + 1] = "Settings to restore: " .. (CDB.saved and next(CDB.saved) and "yes" or "none")
-	lines[#lines + 1] = "Trigger modifiers: shift=" .. tostring(GetCVar("GamePadEmulateShift")) .. " ctrl="
-		.. tostring(GetCVar("GamePadEmulateCtrl")) .. " alt=" .. tostring(GetCVar("GamePadEmulateAlt"))
-	do
+	Add(function()
+		return "Main hand: " .. tostring(GetInventoryItemLink("player", MH)) .. "   Off hand: " .. tostring(GetInventoryItemLink("player", OH))
+	end)
+	Add(function() return "Saved weapons: " .. tostring(CDB.mh) .. " / " .. tostring(CDB.oh) end)
+	Add(function()
+		return "Pole in bags: " .. tostring(FindPole()) .. "   Free bag slots: " .. tostring(FreeBagSlots())
+			.. "   Lures: " .. tostring(#lureList) .. " kinds, best " .. tostring(currentLure)
+	end)
+	Add(function()
+		return "Auto loot: " .. tostring(DB.autoLoot) .. "   Louder splash: " .. tostring(DB.loudSplash)
+			.. "   Weapons back in combat: " .. tostring(DB.combatSwap) .. "   Choose lure: " .. tostring(DB.lureChoose)
+	end)
+	Add(function()
+		return "SoftTargetInteract: " .. tostring(GetCVar("SoftTargetInteract"))
+			.. "   autoLootDefault: " .. tostring(GetCVar("autoLootDefault"))
+			.. "   ActionButtonUseKeyDown: " .. tostring(GetCVar("ActionButtonUseKeyDown"))
+	end)
+	Add(function()
+		return "Volumes: sfx " .. tostring(GetCVar("Sound_SFXVolume")) .. "  music " .. tostring(GetCVar("Sound_MusicVolume"))
+			.. "  ambience " .. tostring(GetCVar("Sound_AmbienceVolume")) .. "   Settings to restore: "
+			.. ((CDB.saved and next(CDB.saved)) and "yes" or "none")
+	end)
+	Add(function() return "Triggers held now: " .. tostring(HeldLayer()) end)
+	Add(function()
 		ScanBar(true)
 		local out = {}
 		for base in pairs(SIDE) do
@@ -1220,8 +1256,8 @@ local function ShowDebug()
 			out[#out + 1] = base .. "=" .. tostring(f and FrameAction(f))
 		end
 		table.sort(out)
-		lines[#lines + 1] = "Bar slots now: " .. table.concat(out, " ") .. "   (bar action buttons found: " .. #barAll .. ")"
-	end
+		return "Bar slots now: " .. table.concat(out, " ") .. "   (bar buttons found: " .. #barAll .. ")"
+	end)
 
 	if not debugFrame then
 		local f = CreateFrame("Frame", "GamepadFishingDebug", UIParent, "BackdropTemplate")
@@ -1434,7 +1470,8 @@ SlashCmdList.GAMEPADFISHING = function(msg)
 		if InCombatLockdown() then Print("Can't change buttons in combat."); return end
 		DF.StartPick(which)
 	elseif cmd == "debug" then
-		ShowDebug()
+		local ok, err = pcall(ShowDebug)
+		if not ok then Print("Debug failed: " .. tostring(err)) end
 	else
 		OpenSettings()
 	end
