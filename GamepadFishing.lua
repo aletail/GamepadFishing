@@ -143,7 +143,8 @@ local function EnterFishingSettings()
 	if CDB.saved then return end
 	local t0 = debugprofilestop()
 	local want = {}
-	if DB.autoLoot then want.autoLootDefault = "1" end
+	-- Auto loot is done by looting the catch (see LOOT_READY), not by the
+	-- game's setting: changing settings causes a hitch in WoW Forever.
 	if DB.loudSplash then
 		want.Sound_SFXVolume = tostring(DB.sfxLevel)
 		want.Sound_MusicVolume = tostring(DB.musicLevel)
@@ -154,7 +155,9 @@ local function EnterFishingSettings()
 		local cur = GetCVar(k)
 		if cur ~= nil and tonumber(cur) ~= tonumber(v) then
 			CDB.saved[k] = cur
+			local t1 = debugprofilestop()
 			SetCVar(k, v)
+			if DF.LogTime then DF.LogTime(k, debugprofilestop() - t1) end
 		end
 	end
 	if DF.LogTime then DF.LogTime("settings on", debugprofilestop() - t0) end
@@ -163,7 +166,11 @@ end
 local function LeaveFishingSettings()
 	if not CDB.saved then return end
 	local t0 = debugprofilestop()
-	for k, v in pairs(CDB.saved) do SetCVar(k, v) end
+	for k, v in pairs(CDB.saved) do
+		local t1 = debugprofilestop()
+		SetCVar(k, v)
+		if DF.LogTime then DF.LogTime(k, debugprofilestop() - t1) end
+	end
 	CDB.saved = nil
 	if DF.LogTime then DF.LogTime("settings off", debugprofilestop() - t0) end
 end
@@ -1088,6 +1095,7 @@ ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("CVAR_UPDATE")
 ev:RegisterEvent("BAG_UPDATE_DELAYED")
+ev:RegisterEvent("LOOT_READY")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 
@@ -1097,7 +1105,7 @@ local eventLog = {}
 function DF.LogTime(what, ms)
 	if ms < 1 then return end
 	table.insert(eventLog, 1, string.format("%s %.0fms", what, ms))
-	eventLog[9] = nil
+	eventLog[13] = nil
 end
 ev:SetScript("OnEvent", function(self, event, ...)
 	local t0 = debugprofilestop()
@@ -1105,7 +1113,7 @@ ev:SetScript("OnEvent", function(self, event, ...)
 	local ms = debugprofilestop() - t0
 	if ms >= 1 then
 		table.insert(eventLog, 1, string.format("%s %.0fms", event, ms))
-		eventLog[9] = nil
+		eventLog[13] = nil
 	end
 end)
 
@@ -1173,6 +1181,12 @@ OnEvent = function(_, event, arg1)
 		if reeling then
 			reeling = false
 			DF.ApplyKeys()
+		end
+
+	elseif event == "LOOT_READY" then
+		-- Auto loot while fishing (unless the game already does it).
+		if DB.autoLoot and PoleEquipped() and not GetCVarBool("autoLootDefault") then
+			for i = GetNumLootItems(), 1, -1 do LootSlot(i) end
 		end
 
 	elseif event == "BAG_UPDATE_DELAYED" then
