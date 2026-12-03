@@ -256,9 +256,12 @@ castBtn:SetAttribute("on-type", "spell")
 castBtn:SetAttribute("on-spell", FISHING)
 
 local lureBtn = SecureButton("GamepadFishingLure")
+-- The lure itself is applied by the slot macro's own /use lines (a macro
+-- can't run another macro). This button only does the slot's original
+-- action, and explains when there's no lure.
 lureBtn:HookScript("OnClick", function(self, _, down)
-	if down ~= Phase() then return end
-	if self:GetAttribute("fishing") and not InCombatLockdown() and not self:GetAttribute("on-type") then
+	if down ~= nil and down ~= Phase() then return end
+	if self:GetAttribute("fishing") and not InCombatLockdown() and not DF.currentLure then
 		Print("No lure in your bags.")
 	end
 end)
@@ -289,15 +292,8 @@ end
 
 local currentLure
 function DF.UpdateLure()
-	if InCombatLockdown() then return end
 	currentLure = BestLure()
-	if currentLure then
-		lureBtn:SetAttribute("on-type", "macro")
-		lureBtn:SetAttribute("on-macrotext", "/use item:" .. currentLure .. "\n/use " .. MH)
-	else
-		lureBtn:SetAttribute("on-type", nil)
-		lureBtn:SetAttribute("on-macrotext", nil)
-	end
+	DF.currentLure = currentLure
 end
 
 -- Out of combat: tell the secure buttons whether you're fishing.
@@ -523,6 +519,10 @@ local function MacroText(which, b)
 	if not show then
 		-- Nothing to show a tooltip for: a fixed icon, or a blank-ish one.
 		icon = (which == "lureKey" and PoleEquipped()) and 134400 or nil
+	end
+	-- Lure: the slot macro applies it itself while you're fishing.
+	if which == "lureKey" and PoleEquipped() and currentLure then
+		click = "/use [nocombat] item:" .. currentLure .. "\n/use [nocombat] " .. MH .. "\n" .. click
 	end
 	return show and ("#showtooltip " .. show .. "\n" .. click) or click, icon
 end
@@ -992,6 +992,9 @@ local function ShowDebug()
 		local idx = GetMacroIndexByName(MACRO.poleKey)
 		local body = idx and idx > 0 and select(3, GetMacroInfo(idx))
 		lines[#lines + 1] = "Pole macro: " .. (body and body:gsub("\n", " | ") or "none")
+		idx = GetMacroIndexByName(MACRO.lureKey)
+		body = idx and idx > 0 and select(3, GetMacroInfo(idx))
+		lines[#lines + 1] = "Lure macro: " .. (body and body:gsub("\n", " | ") or "none")
 	end
 	lines[#lines + 1] = "Main hand: " .. tostring(GetInventoryItemLink("player", MH))
 	lines[#lines + 1] = "Off hand: " .. tostring(GetInventoryItemLink("player", OH))
