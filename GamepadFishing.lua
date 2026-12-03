@@ -25,6 +25,9 @@ local DEFAULTS = {
 	loudSplash = true,  -- sound effects up, music and ambience off while the pole is equipped
 	combatSwap = true,  -- put your weapons back when combat starts
 	fishOnX = true,     -- X casts and reels in while the pole is equipped
+	sfxLevel = 1,       -- louder splash: sound effects volume while fishing (0-1)
+	musicLevel = 0,     -- louder splash: music volume while fishing
+	ambienceLevel = 0,  -- louder splash: ambience volume while fishing
 }
 
 -- Per character (bars, weapons and poles are per character).
@@ -138,9 +141,9 @@ local function EnterFishingSettings()
 	local want = { SoftTargetInteract = "3" }  -- lets Interact find your bobber
 	if DB.autoLoot then want.autoLootDefault = "1" end
 	if DB.loudSplash then
-		want.Sound_SFXVolume = "1"
-		want.Sound_MusicVolume = "0"
-		want.Sound_AmbienceVolume = "0"
+		want.Sound_SFXVolume = tostring(DB.sfxLevel)
+		want.Sound_MusicVolume = tostring(DB.musicLevel)
+		want.Sound_AmbienceVolume = tostring(DB.ambienceLevel)
 	end
 	CDB.saved = {}
 	for k, v in pairs(want) do
@@ -516,9 +519,9 @@ local function MacroText(which, b)
 		show = orig
 	end
 	local icon
-	if not show then
-		-- Nothing to show a tooltip for: a fixed icon, or a blank-ish one.
-		icon = (which == "lureKey" and PoleEquipped()) and 134400 or nil
+	if not show and which == "lureKey" then
+		-- Nothing for a tooltip to show: use a lure icon.
+		icon = ItemIcon(currentLure or 6533) or "INV_Misc_Orb_03"
 	end
 	-- Lure: the slot macro applies it itself while you're fishing.
 	if which == "lureKey" and PoleEquipped() and currentLure then
@@ -1129,9 +1132,62 @@ local function BuildSettings()
 	Check("Auto loot while fishing",
 		"Turns on auto loot while your pole is equipped, so catches go straight to your bags.",
 		"autoLoot", DF.RefreshFishingSettings)
+	local sliders = {}
 	Check("Louder bobber splash",
-		"Sound effects up, music and ambience off while your pole is equipped. Your volumes come back after.",
-		"loudSplash", DF.RefreshFishingSettings)
+		"Changes your volumes while your pole is equipped, so you hear the bite. Your volumes come back after.",
+		"loudSplash", function()
+			DF.RefreshFishingSettings()
+			for _, sl in ipairs(sliders) do sl:SetEnabled(DB.loudSplash) end
+		end)
+
+	local function Slider(label, key)
+		local sl = CreateFrame("Slider", nil, panel, "BackdropTemplate")
+		sl:SetOrientation("HORIZONTAL")
+		sl:SetSize(200, 16)
+		sl:SetPoint("TOPLEFT", 200, y - 4)
+		sl:SetMinMaxValues(0, 100)
+		sl:SetValueStep(5)
+		sl:SetObeyStepOnDrag(true)
+		sl:SetHitRectInsets(0, 0, -8, -8)
+		sl:SetBackdrop({ bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+			edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+			tile = true, tileSize = 8, edgeSize = 8, insets = { left = 3, right = 3, top = 6, bottom = 6 } })
+		sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+		local l = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		l:SetPoint("TOPLEFT", 48, y - 6)
+		l:SetText(label)
+		local v = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		v:SetPoint("LEFT", sl, "RIGHT", 10, 0)
+		local function Show(val) v:SetText(string.format("%d%%", val)) end
+		sl:SetScript("OnValueChanged", function(self, val)
+			val = math.floor(val + 0.5)
+			Show(val)
+			if not self.loading then
+				DB[key] = val / 100
+				DF.RefreshFishingSettings()
+			end
+		end)
+		function sl:SetEnabled(on)
+			if on then self:Enable() else self:Disable() end
+			self:SetAlpha(on and 1 or 0.4)
+			l:SetAlpha(on and 1 or 0.4)
+			v:SetAlpha(on and 1 or 0.4)
+		end
+		refreshers[#refreshers + 1] = function()
+			local val = math.floor((DB[key] or 0) * 100 + 0.5)
+			sl.loading = true
+			sl:SetValue(val)
+			sl.loading = false
+			Show(val)
+			sl:SetEnabled(DB.loudSplash)
+		end
+		sliders[#sliders + 1] = sl
+		y = y - 26
+	end
+	Slider("Sound effects while fishing", "sfxLevel")
+	Slider("Music while fishing", "musicLevel")
+	Slider("Ambience while fishing", "ambienceLevel")
+	y = y - 8
 	Check("Put my weapons back when combat starts",
 		"If something attacks you while you're fishing, your weapons go back on automatically.",
 		"combatSwap")

@@ -6,7 +6,7 @@ First release.
 
 - Pole button: equips your fishing pole and remembers your weapons; press again to put them back (main hand, then off hand).
 - X casts and reels in while your pole is equipped and you're out of combat; otherwise X works as usual. Can be turned off.
-- Settings under Options → AddOns → Gamepad Fishing (or `/gfish`): pick both buttons with your controller, auto loot while fishing, louder bobber splash, and put your weapons back when combat starts.
+- Settings under Options → AddOns → Gamepad Fishing (or `/gfish`): pick both buttons with your controller, auto loot while fishing, louder bobber splash (with volume sliders), and put your weapons back when combat starts.
 - While the pole is equipped, soft-target interact (plus auto loot and the louder splash, if on) is turned on, and every setting is put back afterwards.
 - Lure button: puts the strongest lure in your bags on your pole.
 - D-pad and face buttons go into that slot of the gamepad bar, on any LT/RT layer, with the bar's own icons. Other buttons get a plain binding.

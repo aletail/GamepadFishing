@@ -32,7 +32,7 @@ Its few settings live in the game's own Options window.
 - **Pole button** and **Lure button**: click, then press a button (holding a trigger for its layer). **Clear** puts the slot back the way it was.
 - **Cast and reel in with X** (on by default): turn it off and X never fishes.
 - **Auto loot while fishing** (on by default): catches go straight to your bags while your pole is equipped.
-- **Louder bobber splash** (on by default): sound effects go to full and music and ambience go off while your pole is equipped, so you hear the bite. Your volumes come back when the pole comes off.
+- **Louder bobber splash** (on by default): changes your volumes while your pole is equipped, so you hear the bite. Three sliders set the levels: sound effects (100% by default), music and ambience (0% by default). Your own volumes come back when the pole comes off.
 - **Put my weapons back when combat starts** (on by default): if something attacks you while you're fishing, your weapons go back on automatically.
 
 ## Commands
