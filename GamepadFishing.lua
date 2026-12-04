@@ -820,6 +820,12 @@ end
 local keyOwner = CreateFrame("Frame")
 local reeling = false
 local inCombat = false
+local softTarget = false  -- the game has picked something to interact with (NPC, object, bobber)
+
+local function HasSoftInteract()
+	local ok, exists = pcall(UnitExists, "softinteract")
+	return ok and exists and true or false
+end
 
 function DF.ApplyKeys()
 	if not CDB or InCombatLockdown() then return end
@@ -831,8 +837,11 @@ function DF.ApplyKeys()
 			SetOverrideBindingClick(keyOwner, true, b.key, BUTTON[which], "LeftButton")
 		end
 	end
+	-- X interacts while your line is out, or whenever the game has picked
+	-- something to interact with (an NPC, a mailbox, a chest...): it only
+	-- casts when there's nothing to interact with.
 	local cast = CDB.buttons.castKey
-	if cast and fishing and reeling then
+	if cast and fishing and (reeling or softTarget) then
 		SetOverrideBinding(keyOwner, true, cast.key, "INTERACTTARGET")
 	end
 end
@@ -1129,6 +1138,20 @@ ev:RegisterEvent("CVAR_UPDATE")
 ev:RegisterEvent("BAG_UPDATE_DELAYED")
 ev:RegisterEvent("LOOT_READY")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
+-- Follow the game's interact target. Older clients without the event get a light check instead.
+local function SoftTargetChanged()
+	local now = HasSoftInteract()
+	if now ~= softTarget then
+		softTarget = now
+		DF.ApplyKeys()
+	end
+end
+if not pcall(ev.RegisterEvent, ev, "PLAYER_SOFT_INTERACT_CHANGED") then
+	C_Timer.NewTicker(0.25, function()
+		if CDB and PoleEquipped() then SoftTargetChanged() end
+	end)
+end
+DF.SoftTargetChanged = SoftTargetChanged
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 
 local OnEvent
@@ -1169,6 +1192,7 @@ OnEvent = function(_, event, arg1)
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		inCombat = InCombatLockdown()
 		reeling = IsFishingChannel()
+		softTarget = HasSoftInteract()
 		-- Settings left over from a crash or a /reload while fishing.
 		if PoleEquipped() then
 			EnterFishingSettings()
@@ -1214,6 +1238,9 @@ OnEvent = function(_, event, arg1)
 			reeling = false
 			DF.ApplyKeys()
 		end
+
+	elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
+		SoftTargetChanged()
 
 	elseif event == "LOOT_READY" then
 		-- Auto loot while fishing (unless the game already does it).
@@ -1269,6 +1296,7 @@ local function ShowDebug()
 	end
 	Add(function()
 		return "Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
+			.. "   Something to interact with: " .. tostring(HasSoftInteract())
 			.. "   In combat: " .. tostring(inCombat) .. "   Secure 'fishing': " .. tostring(castBtn:GetAttribute("fishing"))
 	end)
 	for _, which in ipairs({ "poleKey", "castKey", "lureKey" }) do

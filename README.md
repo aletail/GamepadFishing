@@ -9,7 +9,7 @@ Gamepad Fishing adds to the game's own UI instead of replacing it. It has no fra
 ## Features
 
 - **Pole button:** equips your fishing pole. Press it again to put your weapons back (main hand, then off hand). It uses the pole you used last, and remembers your weapons per character, even across a `/reload`.
-- **X casts and reels in:** while your pole is equipped and you're out of combat, press X to cast and press it again to reel in. The rest of the time X works as usual. Reeling in uses the game's own *Interact with Target*, so there's no hunting for the bobber with a mouse.
+- **X casts and reels in:** while your pole is equipped and you're out of combat, press X to cast and press it again to reel in. If there's something to interact with (an NPC, a mailbox, a chest), X interacts with it instead, so you can still talk and loot while holding your pole. The rest of the time X works as usual. Reeling in uses the game's own *Interact with Target*, so there's no hunting for the bobber with a mouse.
 - **Lure button:** opens a small list of the lures in your bags. The d-pad picks one, A puts it on your pole, B closes (mouse clicks work too). With only one kind of lure, it's applied right away.
 - **Any button, any layer:** put the pole and lure buttons on the d-pad or face buttons, on any LT/RT layer (for example LT + RT + d-pad Left). Bumpers, stick clicks and keyboard keys work too.
 - **Auto loot while fishing:** catches go straight to your bags while your pole is equipped.

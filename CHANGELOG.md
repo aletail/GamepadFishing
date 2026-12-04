@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (unreleased)
+
+- Fixed: with your pole equipped, X couldn't talk to NPCs or open things. X now interacts whenever there's something to interact with (an NPC, a mailbox, a chest, your bobber) and casts only when there isn't.
+
 ## 1.0.0 (2026-12-02)
 
 First release.
