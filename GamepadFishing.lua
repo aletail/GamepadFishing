@@ -973,6 +973,7 @@ local function FinishCatcher()
 	if DF.catcher.EnableGamePadButton then DF.catcher:EnableGamePadButton(false) end
 	if DF.catcher.SetPropagateKeyboardInput then DF.catcher:SetPropagateKeyboardInput(true) end
 	DF.catcher:Hide()
+	RefreshPanel()
 end
 
 -- heldKey: the key just pressed; swallow until it's released.
@@ -1027,24 +1028,28 @@ local function AssignSlot(which, slot, base, layer)
 	local other = Taken(which, function(b) return b.slot == slot end)
 	if other then
 		Print("That's already your " .. LABEL[other] .. " button.")
+		RefreshPanel()
 		return
 	end
 	RestoreSlot(which)
 	CDB.buttons[which] = { slot = slot, key = base, layer = layer }
 	DF.Refresh()
 	Print(LABEL[which] .. ": " .. ButtonText(CDB.buttons[which]))
+	RefreshPanel()
 end
 
 local function AssignKey(which, key)
 	local other = Taken(which, function(b) return not b.slot and b.key == key end)
 	if other then
 		Print(GetBindingText(key) .. " is already your " .. LABEL[other] .. " button.")
+		RefreshPanel()
 		return
 	end
 	RestoreSlot(which)
 	CDB.buttons[which] = { key = key }
 	DF.Refresh()
 	Print(LABEL[which] .. ": " .. ButtonText(CDB.buttons[which]))
+	RefreshPanel()
 end
 
 -- While picking, every press comes here: keyboard keys and controller buttons.
