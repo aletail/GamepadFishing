@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.2 (unreleased)
+## 1.0.2 (2026-12-05)
 
 - Fixed: with your pole equipped, a trigger combo on X (for example LT + RT + X) cast Fishing instead of using the action in that bar slot. X now steps aside while LT or RT is held.
 
