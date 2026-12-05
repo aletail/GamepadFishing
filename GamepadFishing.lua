@@ -910,13 +910,46 @@ function DF.QueueRefresh()
 end
 
 ---------------------------------------------------------------------------
--- Picking a button. D-pad and face buttons: press it (holding a trigger
--- for a layer) and the gamepad bar tells us which slot that is. Anything
--- else: a plain binding.
+-- Picking a button. The settings window stays open: while picking,
+-- controller presses come here (not to the menu). A d-pad or face button,
+-- with the triggers you hold, names a slot on Forever's gamepad bar, worked
+-- out the way the bar itself does (Blizzard_GamepadActionBars:
+-- ActionBindingUtil). Anything else: a plain binding.
 ---------------------------------------------------------------------------
 local picking    -- which button is being picked
 local pickStart  -- when picking started (presses right after are ignored)
-local reopenSettings
+
+-- Position of each button within a bar (Forever's page unit slot IDs):
+-- d-pad left, up, right, down, then face left, up, right, down.
+local BAR_POSITION = {
+	PADDLEFT = 1, PADDUP = 2, PADDRIGHT = 3, PADDDOWN = 4,
+	PAD3 = 5, PAD4 = 6, PAD2 = 7, PAD1 = 8,
+}
+-- No trigger: top bar; LT: left bar; RT: right bar; both: bottom bar.
+local LAYER_OFFSET = { [""] = 0, LT = 8, RT = 16, ["LT+RT"] = 24 }
+
+-- The action slot a button + layer uses on the bar's current page, or nil
+-- and the reason.
+local function BarSlotFor(key, layer)
+	local pos = BAR_POSITION[key]
+	if not pos then return nil end
+	local id = LAYER_OFFSET[layer or ""] + pos
+	if id >= 5 and id <= 8 then
+		return nil, "WoW Forever keeps " .. GetBindingText(key) .. " for itself without a trigger. Hold LT and/or RT with it, or use the d-pad."
+	end
+	local page = 1
+	local main = _G.GamepadMainActionBarFrame
+	local tracker = main and main.PageUnit and main.PageUnit.PageTracker
+	if tracker and type(tracker.currentPage) == "number" then page = tracker.currentPage end
+	if page < 1 or page > 3 then
+		return nil, "Switch your gamepad bar back to a normal page (1-3) first."
+	end
+	local ok, first = pcall(C_GamepadUI.GetFirstGamepadActionStorageSlotIndex)
+	if not ok or type(first) ~= "number" then return nil, "Couldn't read the gamepad bar." end
+	-- 28 storage slots per page: 32 positions minus the 4 reserved ones.
+	return first + 28 * (page - 1) + (id - 1) - (id >= 5 and 4 or 0)
+end
+DF.BarSlotFor = BarSlotFor
 
 local function Taken(which, test)
 	for _, other in ipairs(KEYS) do
@@ -927,12 +960,11 @@ end
 
 local function StopPick()
 	picking = nil
-	if reopenSettings then
-		reopenSettings = nil
-		C_Timer.After(0.1, function() if DF.OpenSettings then DF.OpenSettings() end end)
-	end
 	DF.catcher:SetScript("OnKeyDown", nil)
+	DF.catcher:SetScript("OnGamePadButtonDown", nil)
+	DF.catcher:SetScript("OnUpdate", nil)
 	DF.catcher:EnableKeyboard(false)
+	if DF.catcher.EnableGamePadButton then DF.catcher:EnableGamePadButton(false) end
 	if DF.catcher.SetPropagateKeyboardInput then DF.catcher:SetPropagateKeyboardInput(true) end
 	DF.catcher:Hide()
 	RefreshPanel()
@@ -999,58 +1031,10 @@ local function AssignKey(which, key)
 	Print(LABEL[which] .. ": " .. ButtonText(CDB.buttons[which]))
 end
 
--- Watching the gamepad bar while picking: the first bar button pressed wins.
-local watcher = CreateFrame("Frame")
-watcher:Hide()
--- A bar slot was pressed while picking (any layer).
-local function SlotPicked(slot, f)
-	if not picking or not slot or GetTime() - pickStart < 0.3 then return end
-	-- Which d-pad / face button it is, if we can tell (for the label).
-	local base
-	for k, bf in pairs(barCache) do
-		if bf == f or (not f and FrameAction(bf) == slot) then base = k end
-	end
-	local which, layer = picking, HeldLayer()
-	StopPick()
-	watcher:Hide()
-	AssignSlot(which, slot, base, layer)
-end
-local function BarPressed(f)
-	SlotPicked(FrameAction(f), f)
-end
--- Whatever the gamepad bar does on a layer, pressing a slot ends in UseAction.
-hooksecurefunc("UseAction", function(slot)
-	if picking and type(slot) == "number" then SlotPicked(slot, nil) end
-end)
-local hooked, wasPushed = {}, {}
-watcher:SetScript("OnUpdate", function()
-	if not picking then watcher:Hide(); return end
-	if GetTime() - pickStart > 15 then
-		Print("No button pressed; picking cancelled.")
-		StopPick()
-		watcher:Hide()
-		return
-	end
-	for _, f in ipairs(barAll) do
-		if f and not hooked[f] then
-			hooked[f] = true
-			f:HookScript("OnClick", function(self) BarPressed(self) end)
-		end
-		-- A fresh press (not one that was already held when picking started).
-		local pushed = f and f.GetButtonState and f:GetButtonState() == "PUSHED"
-		if pushed and not wasPushed[f] then
-			wasPushed[f] = true
-			BarPressed(f)
-			if not picking then return end
-		elseif not pushed then
-			wasPushed[f] = nil
-		end
-	end
-end)
-
--- Keyboard keys and non-bar controller buttons (bumpers, stick clicks).
+-- While picking, every press comes here: keyboard keys and controller buttons.
 local catcher = CreateFrame("Frame", nil, UIParent)
-catcher:SetFrameStrata("DIALOG")
+catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+catcher:SetToplevel(true)
 catcher:Hide()
 DF.catcher = catcher
 
@@ -1060,18 +1044,30 @@ local IGNORE = {
 	PADLTRIGGER = true, PADRTRIGGER = true,
 }
 
+local lastCatchKey, lastCatchTime = nil, 0
 local function Catch(self, key)
-	if not picking then return end
-	-- Bar buttons and triggers go through to the game (the bar reports them).
-	if IGNORE[key] or SIDE[key] then
+	if not picking or GetTime() - pickStart < 0.2 then return end
+	-- A controller press can arrive both as a key and as a gamepad button.
+	if key == lastCatchKey and GetTime() - lastCatchTime < 0.1 then return end
+	lastCatchKey, lastCatchTime = key, GetTime()
+	if IGNORE[key] then
 		if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(true) end
 		return
 	end
+	-- Everything else stays here, so the menu doesn't act on it.
 	if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
 	local which = picking
+	if key == "ESCAPE" then StopPick(); Print("Cancelled."); return end
+	local layer = HeldLayer()
+	if key == "PAD2" and not layer then StopPick(); Print("Cancelled."); return end
+	if BAR_POSITION[key] then
+		local slot, why = BarSlotFor(key, layer)
+		if not slot then Print(why); return end  -- keep picking
+		StopPick()
+		AssignSlot(which, slot, key, layer)
+		return
+	end
 	StopPick()
-	watcher:Hide()
-	if key == "ESCAPE" then Print("Cancelled."); return end
 	local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
 		.. (IsShiftKeyDown() and "SHIFT-" or "") .. key
 	AssignKey(which, combo)
@@ -1081,21 +1077,20 @@ function DF.StartPick(which)
 	if InCombatLockdown() then Print("Can't change buttons in combat."); return end
 	picking = which
 	pickStart = GetTime()
-	ScanBar(true)
-	wipe(wasPushed)
-	for _, f in ipairs(barAll) do
-		if f.GetButtonState and f:GetButtonState() == "PUSHED" then wasPushed[f] = true end
-	end
-	-- Close the settings window so the press reaches the gamepad bar.
-	if SettingsPanel and SettingsPanel:IsShown() then
-		reopenSettings = true
-		HideUIPanel(SettingsPanel)
-	end
-	Print("Press the button for " .. LABEL[which] .. " now (hold LT or RT for that layer).")
+	Print("Press the button for " .. LABEL[which] .. " now (hold LT and/or RT for that layer); B cancels.")
 	catcher:Show()
 	catcher:SetScript("OnKeyDown", Catch)
 	catcher:EnableKeyboard(true)
-	watcher:Show()
+	if catcher.EnableGamePadButton then
+		catcher:SetScript("OnGamePadButtonDown", Catch)
+		catcher:EnableGamePadButton(true)
+	end
+	catcher:SetScript("OnUpdate", function()
+		if picking and GetTime() - pickStart > 15 then
+			Print("No button pressed; picking cancelled.")
+			StopPick()
+		end
+	end)
 	RefreshPanel()
 end
 

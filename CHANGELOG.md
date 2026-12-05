@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Changed: setting a button keeps the settings window open. Your press is read straight from the controller (the menu ignores it), and the bar slot is worked out the way WoW Forever's bar does it. B cancels.
+
 ## 1.0.2 (2026-12-05)
 
 - Fixed: with your pole equipped, a trigger combo on X (for example LT + RT + X) cast Fishing instead of using the action in that bar slot. X now steps aside while LT or RT is held.

@@ -33,7 +33,7 @@ Gamepad Fishing makes a few changes. All of them can be undone in one step.
    `World of Warcraft\_forever_\Interface\AddOns\`
 2. Make sure the folder is called `GamepadFishing` and contains `GamepadFishing.toc`.
 3. Turn on the gamepad UI and log in.
-4. Type `/gfish`, click **Pole button**, and press the button you want (hold LT or RT to use that layer). The settings window closes while you press, then comes back. Do the same for **Lure button** if you like.
+4. Type `/gfish`, click **Pole button**, and press the button you want (hold LT and/or RT to use that layer; B cancels). The settings window stays open. Do the same for **Lure button** if you like.
 
 ## Commands
 
