@@ -821,6 +821,7 @@ local keyOwner = CreateFrame("Frame")
 local reeling = false
 local inCombat = false
 local softTarget = false  -- the game has picked something to interact with (NPC, object, bobber)
+local triggersHeld = false  -- LT or RT held: X belongs to the gamepad bar's trigger layers
 
 local function HasSoftInteract()
 	local ok, exists = pcall(UnitExists, "softinteract")
@@ -833,15 +834,18 @@ function DF.ApplyKeys()
 	local fishing = not inCombat and PoleEquipped()
 	for _, which in ipairs(KEYS) do
 		local b = CDB.buttons[which]
-		if b and not b.slot and (which == "poleKey" or fishing) then
+		local fishingKey = (which == "castKey") and triggersHeld
+		if b and not b.slot and not fishingKey and (which == "poleKey" or fishing) then
 			SetOverrideBindingClick(keyOwner, true, b.key, BUTTON[which], "LeftButton")
 		end
 	end
 	-- X interacts while your line is out, or whenever the game has picked
 	-- something to interact with (an NPC, a mailbox, a chest...): it only
 	-- casts when there's nothing to interact with.
+	-- While LT or RT is held, leave X alone so trigger combos on X (LT + RT + X...)
+	-- reach the gamepad bar.
 	local cast = CDB.buttons.castKey
-	if cast and fishing and (reeling or softTarget) then
+	if cast and fishing and not triggersHeld and (reeling or softTarget) then
 		SetOverrideBinding(keyOwner, true, cast.key, "INTERACTTARGET")
 	end
 end
@@ -1152,6 +1156,24 @@ if not pcall(ev.RegisterEvent, ev, "PLAYER_SOFT_INTERACT_CHANGED") then
 	end)
 end
 DF.SoftTargetChanged = SoftTargetChanged
+
+-- Watch LT/RT while fishing (a few times a second is enough to beat a button press).
+local triggerWatch = CreateFrame("Frame")
+local sinceCheck = 0
+triggerWatch:SetScript("OnUpdate", function(_, elapsed)
+	sinceCheck = sinceCheck + elapsed
+	if sinceCheck < 0.03 then return end
+	sinceCheck = 0
+	if not CDB or inCombat or not CDB.buttons.castKey or not PoleEquipped() then
+		if triggersHeld then triggersHeld = false end
+		return
+	end
+	local held = HeldLayer() ~= nil
+	if held ~= triggersHeld then
+		triggersHeld = held
+		DF.ApplyKeys()
+	end
+end)
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 
 local OnEvent
@@ -1297,6 +1319,7 @@ local function ShowDebug()
 	Add(function()
 		return "Pole equipped: " .. tostring(PoleEquipped()) .. "   Reeling: " .. tostring(reeling)
 			.. "   Something to interact with: " .. tostring(HasSoftInteract())
+			.. "   Triggers held (X let go): " .. tostring(triggersHeld)
 			.. "   In combat: " .. tostring(inCombat) .. "   Secure 'fishing': " .. tostring(castBtn:GetAttribute("fishing"))
 	end)
 	for _, which in ipairs({ "poleKey", "castKey", "lureKey" }) do

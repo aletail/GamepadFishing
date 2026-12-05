@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 (unreleased)
+
+- Fixed: with your pole equipped, a trigger combo on X (for example LT + RT + X) cast Fishing instead of using the action in that bar slot. X now steps aside while LT or RT is held.
+
 ## 1.0.1 (2026-12-04)
 
 - Fixed: with your pole equipped, X couldn't talk to NPCs or open things. X now interacts whenever there's something to interact with (an NPC, a mailbox, a chest, your bobber) and casts only when there isn't.
