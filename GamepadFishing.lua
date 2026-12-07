@@ -21,7 +21,6 @@ local DF = {}
 _G.GamepadFishing = DF
 
 local DEFAULTS = {
-	autoLoot = true,    -- auto loot while the pole is equipped
 	loudSplash = true,  -- sound effects up, music and ambience off while the pole is equipped
 	combatSwap = true,  -- put your weapons back when combat starts
 	fishOnX = true,     -- X casts and reels in while the pole is equipped
@@ -143,8 +142,6 @@ local function EnterFishingSettings()
 	if CDB.saved then return end
 	local t0 = debugprofilestop()
 	local want = {}
-	-- Auto loot is done by looting the catch (see LOOT_READY), not by the
-	-- game's setting: changing settings causes a hitch in WoW Forever.
 	if DB.loudSplash then
 		want.Sound_SFXVolume = tostring(DB.sfxLevel)
 		want.Sound_MusicVolume = tostring(DB.musicLevel)
@@ -1176,7 +1173,6 @@ ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("CVAR_UPDATE")
 ev:RegisterEvent("BAG_UPDATE_DELAYED")
-ev:RegisterEvent("LOOT_READY")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
 -- Follow the game's interact target. Older clients without the event get a light check instead.
 local function SoftTargetChanged()
@@ -1240,6 +1236,7 @@ OnEvent = function(_, event, arg1)
 		for k, v in pairs(CHAR_DEFAULTS) do
 			if CDB[k] == nil then CDB[k] = (type(v) == "table") and {} or v end
 		end
+		DB.autoLoot = nil  -- removed in 1.0.4: looting follows the game's own setting
 		-- Settings from earlier test builds.
 		DB.poleKey, DB.castKey, DB.lureKey, DB.barIcons = nil, nil, nil, nil
 		ev:UnregisterEvent("ADDON_LOADED")
@@ -1299,12 +1296,6 @@ OnEvent = function(_, event, arg1)
 
 	elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
 		SoftTargetChanged()
-
-	elseif event == "LOOT_READY" then
-		-- Auto loot while fishing (unless the game already does it).
-		if DB.autoLoot and PoleEquipped() and not GetCVarBool("autoLootDefault") then
-			for i = GetNumLootItems(), 1, -1 do LootSlot(i) end
-		end
 
 	elseif event == "BAG_UPDATE_DELAYED" then
 		DF.UpdateLure()
@@ -1374,7 +1365,7 @@ local function ShowDebug()
 			.. "   Lures: " .. tostring(#lureList) .. " kinds, best " .. tostring(currentLure)
 	end)
 	Add(function()
-		return "Auto loot: " .. tostring(DB.autoLoot) .. "   Louder splash: " .. tostring(DB.loudSplash)
+		return "Louder splash: " .. tostring(DB.loudSplash)
 			.. "   Weapons back in combat: " .. tostring(DB.combatSwap) .. "   Choose lure: " .. tostring(DB.lureChoose)
 	end)
 	Add(function()
@@ -1506,9 +1497,6 @@ local function BuildSettings()
 	Check("Cast and reel in with X",
 		"While your pole is equipped and you're out of combat, X casts and then reels in. Otherwise X works as usual.",
 		"fishOnX", function() DF.Refresh() end)
-	Check("Auto loot while fishing",
-		"Turns on auto loot while your pole is equipped, so catches go straight to your bags.",
-		"autoLoot", DF.RefreshFishingSettings)
 	local sliders = {}
 	Check("Louder bobber splash",
 		"Changes your volumes while your pole is equipped, so you hear the bite. Your volumes come back after.",

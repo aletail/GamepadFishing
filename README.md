@@ -12,7 +12,6 @@ Gamepad Fishing adds to the game's own UI instead of replacing it. It has no fra
 - **X casts and reels in:** while your pole is equipped and you're out of combat, press X to cast and press it again to reel in. If there's something to interact with (an NPC, a mailbox, a chest), X interacts with it instead, so you can still talk and loot while holding your pole. The rest of the time X works as usual. Reeling in uses the game's own *Interact with Target*, so there's no hunting for the bobber with a mouse.
 - **Lure button:** opens a small list of the lures in your bags. The d-pad picks one, A puts it on your pole, B closes (mouse clicks work too). With only one kind of lure, it's applied right away.
 - **Any button, any layer:** put the pole and lure buttons on the d-pad or face buttons, on any LT/RT layer (for example LT + RT + d-pad Left). Bumpers, stick clicks and keyboard keys work too.
-- **Auto loot while fishing:** catches go straight to your bags while your pole is equipped.
 - **Louder bobber splash:** while your pole is equipped, your sound effects, music and ambience go to the levels you set, so you hear the bite. Your own volumes come back when the pole comes off.
 - **Weapons back in combat:** if something attacks you while you're fishing, your weapons go back on automatically.
 - **Minimap addon menu entry** and a settings page under **Options → AddOns → Gamepad Fishing**.
@@ -50,7 +49,6 @@ Gamepad Fishing makes a few changes. All of them can be undone in one step.
 - **Pole button** and **Lure button:** click, then press a button (holding a trigger for its layer). **Clear** puts the slot back the way it was.
 - **Choose the lure from a list** (on by default): turn it off to always use the strongest lure.
 - **Cast and reel in with X** (on by default): turn it off and X never fishes.
-- **Auto loot while fishing** (on by default).
 - **Louder bobber splash** (on by default), with sliders for sound effects (100% by default), music and ambience (0% by default).
 - **Put my weapons back when combat starts** (on by default).
 
