@@ -219,8 +219,8 @@ function DF.TogglePole()
 			Print("Free a bag slot first: your off hand needs somewhere to go.")
 			return
 		end
-		CDB.mh = GetInventoryItemLink("player", MH)
-		CDB.oh = oh
+		local mh = GetInventoryItemLink("player", MH)
+		if mh then CDB.mh, CDB.oh = mh, oh end  -- never forget weapons for an empty slot
 		CDB.pole = ItemID(pole)
 		EquipItemByName(pole, MH)
 	end
@@ -883,10 +883,23 @@ local function AutoCast()
 	CDB.buttons.castKey = want
 end
 
+-- The weapons the pole button puts back: whatever you hold while not
+-- fishing. Read only once a swap has settled (from Refresh), and never
+-- overwritten with an empty main hand: right after a loading screen the
+-- game can report empty slots before your gear has loaded.
+local function SnapshotWeapons()
+	if PoleEquipped() then return end
+	local mh = GetInventoryItemLink("player", MH)
+	if not mh then return end
+	CDB.mh = mh
+	CDB.oh = GetInventoryItemLink("player", OH)
+end
+
 -- Everything that depends on fishing / combat / bags.
 local refreshMs = 0
 function DF.Refresh()
 	local t0 = debugprofilestop()
+	SnapshotWeapons()
 	AutoCast()
 	UpdateSecureState()
 	DF.SyncSlots()
@@ -1151,10 +1164,8 @@ local function OnEquipmentChanged()
 			pendingOH = nil
 			C_Timer.After(0.2, function() EquipItemByName(oh, OH) end)
 		end
-		-- Your weapons right now are the ones the pole button puts back later.
-		CDB.mh = GetInventoryItemLink("player", MH)
-		CDB.oh = GetInventoryItemLink("player", OH)
 	end
+	-- Your weapons are saved once the swap has settled (see SnapshotWeapons).
 	DF.ApplyKeys()  -- fishing keys on/off right away
 	DF.QueueRefresh()
 end
@@ -1249,13 +1260,7 @@ OnEvent = function(_, event, arg1)
 		reeling = IsFishingChannel()
 		softTarget = HasSoftInteract()
 		-- Settings left over from a crash or a /reload while fishing.
-		if PoleEquipped() then
-			EnterFishingSettings()
-		else
-			LeaveFishingSettings()
-			CDB.mh = GetInventoryItemLink("player", MH)
-			CDB.oh = GetInventoryItemLink("player", OH)
-		end
+		if PoleEquipped() then EnterFishingSettings() else LeaveFishingSettings() end
 		DF.UpdateLure()
 		DF.Refresh()
 		-- The gamepad bar finishes setting up a moment after login.
