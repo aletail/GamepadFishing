@@ -3,7 +3,7 @@
 ## 1.0.4 (unreleased)
 
 - Changed: Gamepad Fishing no longer auto loots. Looting your catch follows the game's own auto loot setting, the same as everywhere else. The "Auto loot while fishing" option is gone.
-- Fixed: the pole button could forget your weapons (so it couldn't put them back) after logging in or reloading with your pole equipped, or catch your off hand mid-swap. Weapons are now saved only once a swap has finished, and never replaced by an empty slot.
+- Fixed: right after logging in, the pole button could equip your pole but not put your weapon back (until you equipped the weapon by hand once). The same could happen after a reload, or to your off hand mid-swap. Weapons are now saved only once a swap has finished, and never replaced by an empty slot.
 
 ## 1.0.3 (2026-12-05)
 

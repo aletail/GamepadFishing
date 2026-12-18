@@ -887,10 +887,19 @@ end
 -- fishing. Read only once a swap has settled (from Refresh), and never
 -- overwritten with an empty main hand: right after a loading screen the
 -- game can report empty slots before your gear has loaded.
+local snapshotRetries = 0
 local function SnapshotWeapons()
 	if PoleEquipped() then return end
 	local mh = GetInventoryItemLink("player", MH)
-	if not mh then return end
+	if not mh then
+		-- A weapon is there but its details haven't loaded yet: look again shortly.
+		if GetInventoryItemID("player", MH) and snapshotRetries < 5 then
+			snapshotRetries = snapshotRetries + 1
+			C_Timer.After(2, SnapshotWeapons)
+		end
+		return
+	end
+	snapshotRetries = 0
 	CDB.mh = mh
 	CDB.oh = GetInventoryItemLink("player", OH)
 end
